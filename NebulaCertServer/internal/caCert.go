@@ -1,30 +1,18 @@
-package main
+package internal
 
 import (
 	"crypto/rand"
 	"os"
-	"time"
 
 	"github.com/slackhq/nebula/cert"
 	"golang.org/x/crypto/ed25519"
 )
 
-func main() {
+func GenerateCACert(CertTemplate *cert.TBSCertificate, publickey []byte, privatekey []byte) {
 	// 1. Generate Ed25519 Keypair (used for signing)
 	pub, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		panic(err)
-	}
-
-	// 2. Define the CA template (TBS: To Be Signed)
-	t := &cert.TBSCertificate{
-		Version:   cert.Version2,
-		Name:      "My Nebula CA",
-		IsCA:      true,
-		NotBefore: time.Now(),
-		NotAfter:  time.Now().AddDate(10, 0, 0), // 10 years
-		PublicKey: pub,
-		Curve:     cert.Curve_CURVE25519,
 	}
 
 	// 3. Self-Sign the CA Certificate
