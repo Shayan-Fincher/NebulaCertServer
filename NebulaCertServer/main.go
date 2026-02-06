@@ -1,6 +1,5 @@
 /*
 Copyright © 2026 Shayan Delavarkhan
-
 */
 package main
 

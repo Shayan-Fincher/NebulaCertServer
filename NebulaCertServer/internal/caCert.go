@@ -2,32 +2,43 @@ package internal
 
 import (
 	"crypto/rand"
-	"os"
 
 	"github.com/slackhq/nebula/cert"
 	"golang.org/x/crypto/ed25519"
 )
 
-func GenerateCACert(CertTemplate *cert.TBSCertificate, publickey []byte, privatekey []byte) {
-	// 1. Generate Ed25519 Keypair (used for signing)
-	pub, priv, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		panic(err)
-	}
-
-	// 3. Self-Sign the CA Certificate
+func GenerateCACert(CertTemplate *cert.TBSCertificate, CAcert []byte, CAkey []byte) ([]byte, []byte, error) {
+	// 1. Self-Sign the CA Certificate
 	// A self-signed CA uses itself as the 'signer' and its own key
-	caCert, err := t.Sign(nil, cert.Curve_CURVE25519, priv)
+	publickey, privatekey, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		panic(err)
 	}
 
-	// 4. Marshal and Save to Files
-	// Marshal the Certificate to PEM format
-	certBytes, _ := caCert.MarshalPEM()
-	os.WriteFile("ca.crt", certBytes, 0644)
+	CertTemplate.PublicKey = publickey
 
-	// Marshal the Private Key (Seed) to PEM format
-	privBytes := cert.MarshalSigningPrivateKeyToPEM(cert.Curve_CURVE25519, priv)
-	os.WriteFile("ca.key", privBytes, 0600) // Restricted permissions
+	var CaCert cert.Certificate
+	if len(CAcert) == 0 && len(CAkey) == 0 {
+		CertTemplate.IsCA = true
+		CaCert, err = CertTemplate.Sign(nil, cert.Curve_CURVE25519, privatekey)
+		if err != nil {
+			panic(err)
+		}
+	} else {
+		CertTemplate.IsCA = false
+		CaCert, err = CertTemplate.Sign(nil, cert.Curve_CURVE25519, privatekey)
+		if err != nil {
+			panic(err)
+		}
+	}
+
+	// 2. Marshal and Save to Files
+	// Marshal the Certificate to PEM format
+	certBytes, err := CaCert.MarshalPEM()
+	if err != nil {
+		panic(err)
+	}
+	privBytes := cert.MarshalSigningPrivateKeyToPEM(cert.Curve_CURVE25519, privatekey)
+
+	return privBytes, certBytes, nil
 }
