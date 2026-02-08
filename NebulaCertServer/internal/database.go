@@ -8,12 +8,12 @@ import (
 )
 
 type DB_info struct {
-	path   string
-	driver string
+	Path   string
+	Driver string
 }
 
 const (
-	db_init string = `
+	table_hosts string = `
 		CREATE TABLE IF NOT EXISTS hosts (
 			id              INTEGER PRIMARY KEY AUTOINCREMENT,
 			name            TEXT NOT NULL,
@@ -24,7 +24,7 @@ const (
 			crt_sig         TEXT,
 			is_blocked      INTEGER DEFAULT 0       -- 0 = false, 1 = true
 		);`
-	db_relay string = `
+	table_relay string = `
 			CREATE TABLE IF NOT EXISTS relay_info (
 			id       INTEGER PRIMARY KEY AUTOINCREMENT,
 			id_hash  TEXT,
@@ -33,7 +33,7 @@ const (
 			port     INTEGER,
 			active   INTEGER DEFAULT 1 -- 0 = false, 1 = true
 		);`
-	db_waiting_list string = `
+	table_waiting_list string = `
 			CREATE TABLE IF NOT EXISTS waiting_list (
 			id              INTEGER PRIMARY KEY AUTOINCREMENT,
 			id_hash         TEXT,
@@ -42,7 +42,7 @@ const (
 			requested_date  TEXT NOT NULL,    -- ISO8601: '2025-01-01 12:34:56'
 			accepted        INTEGER DEFAULT 0 -- 0 = false, 1 = true
 		);`
-	db_admintoken string = `
+	table_admintoken string = `
 			CREATE TABLE IF NOT EXISTS admintoken (
 			id         INTEGER PRIMARY KEY AUTOINCREMENT,
 			token      TEXT NOT NULL,
@@ -51,7 +51,7 @@ const (
 			updated_at TEXT,             -- ISO8601; can be NULL if not updated
 			revoken    INTEGER DEFAULT 0 -- 0 = not revoked, 1 = revoked
 		);`
-	db_certs string = `
+	table_certs string = `
 			CREATE TABLE IF NOT EXISTS ca_certs (
 			id           INTEGER PRIMARY KEY AUTOINCREMENT,
 			cert         TEXT NOT NULL,
@@ -64,15 +64,24 @@ const (
 
 func (db *DB_info) CreateTables() {
 
-	database, err := sql.Open(db.driver, db.path)
+	database, err := sql.Open(db.Driver, db.Path)
 	if err != nil {
 		panic(err)
 	}
 	defer database.Close()
 
-	queries := []string{db_init, db_relay, db_waiting_list, db_admintoken, db_certs}
+	queries := map[string]string{
+		"table_hosts":        table_hosts,
+		"table_relay":        table_relay,
+		"table_waiting_list": table_waiting_list,
+		"table_admintoken":   table_admintoken,
+		"table_certs":        table_certs}
 	log.Println("Initializing tables")
-	for _, query := range queries {
-		database.Exec(query)
+	for name, query := range queries {
+		if _, err := database.Exec(query); err != nil {
+			log.Printf("Failed to create %v", name)
+		}
+		log.Printf("The %v has been created.", name)
+
 	}
 }

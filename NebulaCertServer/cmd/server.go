@@ -58,6 +58,11 @@ to quickly create a Cobra application.`,
 
 		os.WriteFile(path.Join(certpath, "host.crt"), Hostcert, 0644)
 		os.WriteFile(path.Join(certpath, "host.key"), Hostkey, 0644)
+		dbinfo := &internal.DB_info{
+			Path:   path.Join(certpath, "nebula.db"),
+			Driver: "sqlite3",
+		}
+		dbinfo.CreateTables()
 
 	},
 }
