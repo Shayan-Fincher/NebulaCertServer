@@ -5,7 +5,9 @@ package cmd
 
 import (
 	"fmt"
+	"net/netip"
 	"os"
+	"path"
 	"time"
 
 	"github.com/Shayan-Fincher/NebulaCertServer.git/internal"
@@ -24,21 +26,39 @@ Cobra is a CLI library for Go that empowers applications.
 This application is a tool to generate the needed files
 to quickly create a Cobra application.`,
 	Run: func(cmd *cobra.Command, args []string) {
-
-		t := &cert.TBSCertificate{
-			Version:   cert.Version2,
-			Name:      "My Nebula CA",
-			IsCA:      true,
-			NotBefore: time.Now(),
-			NotAfter:  time.Now().AddDate(10, 0, 0), // 10 years
-			PublicKey: nil,
-			Curve:     cert.Curve_CURVE25519,
+		param := &internal.Cert_parameters{
+			RequestType:      "ca",
+			CA_cert_duration: time.Now().AddDate(2, 0, 0),
 		}
-		cabytes := new([]byte)
-		key, cer, _ := internal.GenerateCACert(t, *cabytes, *cabytes)
-		fmt.Println("writing keys to the disk")
-		os.WriteFile("ca.crt", cer, 0644)
-		os.WriteFile("ca.key", key, 0644)
+
+		Cacert, Cakey, _ := internal.GenerateCert(param, nil)
+		certpath, _ := cmd.Flags().GetString("path")
+		fmt.Println("writing cert files in to ", certpath)
+
+		os.WriteFile(path.Join(certpath, "ca.crt"), Cacert, 0644)
+		os.WriteFile(path.Join(certpath, "ca.key"), Cakey, 0644)
+		param2 := &internal.Cert_parameters{
+			RequestType: "enroll",
+			CAcert:      Cacert,
+			CAkey:       Cakey,
+		}
+		t := &cert.TBSCertificate{
+			Version:  cert.Version2,
+			Name:     "Host cert Machine 1",
+			NotAfter: time.Now().AddDate(0, 6, 0),
+			Curve:    cert.Curve_CURVE25519,
+			Networks: []netip.Prefix{
+				netip.MustParsePrefix("192.168.0.20/0"),
+			},
+			Groups: []string{"group1,group2"},
+		}
+		Hostcert, Hostkey, _ := internal.GenerateCert(param2, t)
+
+		fmt.Println("writing host cert files in to ", certpath)
+
+		os.WriteFile(path.Join(certpath, "host.crt"), Hostcert, 0644)
+		os.WriteFile(path.Join(certpath, "host.key"), Hostkey, 0644)
+
 	},
 }
 
@@ -55,4 +75,5 @@ func init() {
 	// is called directly, e.g.:
 	// serverCmd.Flags().BoolP("toggle", "t", false, "Help message for toggle")
 	serverCmd.Flags().String("path", "/etc/nebula/", "The path to save CA cert and private key file")
+	serverCmd.Flags().Int("ca-duration", 2, "Set the CA validity period in years")
 }
