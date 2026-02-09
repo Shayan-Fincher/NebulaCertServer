@@ -1,10 +1,11 @@
 package internal
 
 import (
-	"database/sql"
 	"log"
+	"reflect"
 
-	_ "github.com/mattn/go-sqlite3"
+	"gorm.io/driver/sqlite"
+	"gorm.io/gorm"
 )
 
 type DB_info struct {
@@ -12,76 +13,74 @@ type DB_info struct {
 	Driver string
 }
 
-const (
-	table_hosts string = `
-		CREATE TABLE IF NOT EXISTS hosts (
-			id              INTEGER PRIMARY KEY AUTOINCREMENT,
-			name            TEXT NOT NULL,
-			id_hash         TEXT,
-			join_date       TEXT NOT NULL,          -- ISO8601 string (e.g. '2025-01-01 12:34:56')
-			last_renew_date TEXT,
-			join_pub_IP     TEXT,
-			crt_sig         TEXT,
-			is_blocked      INTEGER DEFAULT 0       -- 0 = false, 1 = true
-		);`
-	table_relay string = `
-			CREATE TABLE IF NOT EXISTS relay_info (
-			id       INTEGER PRIMARY KEY AUTOINCREMENT,
-			id_hash  TEXT,
-			name     TEXT NOT NULL,
-			IP       TEXT,
-			port     INTEGER,
-			active   INTEGER DEFAULT 1 -- 0 = false, 1 = true
-		);`
-	table_waiting_list string = `
-			CREATE TABLE IF NOT EXISTS waiting_list (
-			id              INTEGER PRIMARY KEY AUTOINCREMENT,
-			id_hash         TEXT,
-			name            TEXT NOT NULL,
-			IP              TEXT,
-			requested_date  TEXT NOT NULL,    -- ISO8601: '2025-01-01 12:34:56'
-			accepted        INTEGER DEFAULT 0 -- 0 = false, 1 = true
-		);`
-	table_admintoken string = `
-			CREATE TABLE IF NOT EXISTS admintoken (
-			id         INTEGER PRIMARY KEY AUTOINCREMENT,
-			token      TEXT NOT NULL,
-			created_at TEXT NOT NULL,    -- ISO8601: '2025-01-01 12:34:56'
-			expire_at  TEXT,             -- ISO8601; can be NULL if not set
-			updated_at TEXT,             -- ISO8601; can be NULL if not updated
-			revoken    INTEGER DEFAULT 0 -- 0 = not revoked, 1 = revoked
-		);`
-	table_certs string = `
-			CREATE TABLE IF NOT EXISTS ca_certs (
-			id           INTEGER PRIMARY KEY AUTOINCREMENT,
-			cert         TEXT NOT NULL,
-			private_key  TEXT NOT NULL,
-			create_at    TEXT NOT NULL,    -- ISO8601: '2025-01-01 12:34:56'
-			expire_at    TEXT,             -- ISO8601; can be NULL if not set
-			revoken      INTEGER DEFAULT 0 -- 0 = not revoked, 1 = revoked
-		);`
-)
+// INIT DB Tables
+type Hosts struct {
+	ID            int64  `db:"id"`
+	Name          string `db:"name"`
+	IDHash        string `db:"id_hash"`
+	JoinDate      string `db:"join_date"`       // ISO8601: "2025-01-01 12:34:56"
+	LastRenewDate string `db:"last_renew_date"` // nullable text
+	JoinPubIP     string `db:"join_pub_IP"`     // nullable text
+	CrtSig        string `db:"crt_sig"`         // nullable text
+	IsBlocked     bool   `db:"is_blocked"`      // INTEGER 0/1 → bool
+}
 
-func (db *DB_info) CreateTables() {
+type RelayInfo struct {
+	ID     int64  `db:"id"`
+	IDHash string `db:"id_hash"` // TEXT, can be NULL if needed
+	Name   string `db:"name"`    // TEXT NOT NULL
+	IP     string `db:"IP"`      // TEXT, nullable (NULL allowed)
+	Port   int64  `db:"port"`    // INTEGER, nullable (NULL allowed)
+	Active bool   `db:"active"`  // INTEGER 0/1 → bool (1 = true)
+}
 
-	database, err := sql.Open(db.Driver, db.Path)
+type WaitingList struct {
+	ID            int64   `db:"id"`
+	IDHash        string  `db:"id_hash"`        // TEXT, nullable if needed
+	Name          string  `db:"name"`           // TEXT NOT NULL
+	IP            *string `db:"IP"`             // TEXT, nullable
+	RequestedDate string  `db:"requested_date"` // TEXT NOT NULL, ISO8601
+	Accepted      bool    `db:"accepted"`       // INTEGER 0/1 → bool
+}
+
+type AdminToken struct {
+	ID        int64  `db:"id"`
+	Token     string `db:"token"`      // TEXT NOT NULL
+	CreatedAt string `db:"created_at"` // TEXT NOT NULL, ISO8601
+	ExpireAt  string `db:"expire_at"`  // TEXT, nullable
+	UpdatedAt string `db:"updated_at"` // TEXT, nullable
+	Revoken   bool   `db:"revoken"`    // INTEGER 0/1 → bool (0 = not revoked, 1 = rev
+}
+
+type CACert struct {
+	ID         int64   `db:"id"`
+	Cert       string  `db:"cert"`        // TEXT NOT NULL
+	PrivateKey string  `db:"private_key"` // TEXT NOT NULL
+	CreateAt   string  `db:"create_at"`   // TEXT NOT NULL, ISO8601
+	ExpireAt   *string `db:"expire_at"`   // TEXT, nullable
+	Revoken    bool    `db:"revoken"`     // INTEGER 0/1 → bool (0 = not revoked, 1 = revoked)
+}
+
+func (db_info *DB_info) Init_database() {
+
+	db, err := gorm.Open(sqlite.Open(db_info.Path), &gorm.Config{})
 	if err != nil {
-		panic(err)
+		panic("failed to connect database")
 	}
-	defer database.Close()
-
-	queries := map[string]string{
-		"table_hosts":        table_hosts,
-		"table_relay":        table_relay,
-		"table_waiting_list": table_waiting_list,
-		"table_admintoken":   table_admintoken,
-		"table_certs":        table_certs}
-	log.Println("Initializing tables")
-	for name, query := range queries {
-		if _, err := database.Exec(query); err != nil {
-			log.Printf("Failed to create %v", name)
+	tables := []any{
+		Hosts{},
+		RelayInfo{},
+		WaitingList{},
+		AdminToken{},
+		CACert{},
+	}
+	log.Println("Initializing database ....")
+	for _, table := range tables {
+		t_type := reflect.TypeOf(table)
+		if err := db.AutoMigrate(table); err != nil {
+			log.Fatalf("Error.. Cannot create table %v.\n %v", t_type.Name(), err)
 		}
-		log.Printf("The %v has been created.", name)
-
+		log.Printf("Create %v table successfully", t_type.Name())
 	}
+
 }

@@ -4,7 +4,6 @@ Copyright © 2026 NAME HERE <EMAIL ADDRESS>
 package cmd
 
 import (
-	"fmt"
 	"net/netip"
 	"os"
 	"path"
@@ -33,7 +32,6 @@ to quickly create a Cobra application.`,
 
 		Cacert, Cakey, _ := internal.GenerateCert(param, nil)
 		certpath, _ := cmd.Flags().GetString("path")
-		fmt.Println("writing cert files in to ", certpath)
 
 		os.WriteFile(path.Join(certpath, "ca.crt"), Cacert, 0644)
 		os.WriteFile(path.Join(certpath, "ca.key"), Cakey, 0644)
@@ -54,15 +52,13 @@ to quickly create a Cobra application.`,
 		}
 		Hostcert, Hostkey, _ := internal.GenerateCert(param2, t)
 
-		fmt.Println("writing host cert files in to ", certpath)
-
 		os.WriteFile(path.Join(certpath, "host.crt"), Hostcert, 0644)
 		os.WriteFile(path.Join(certpath, "host.key"), Hostkey, 0644)
 		dbinfo := &internal.DB_info{
 			Path:   path.Join(certpath, "nebula.db"),
 			Driver: "sqlite3",
 		}
-		dbinfo.CreateTables()
+		dbinfo.Init_database()
 
 	},
 }
