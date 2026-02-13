@@ -4,13 +4,15 @@ Copyright © 2026 NAME HERE <EMAIL ADDRESS>
 package cmd
 
 import (
+	"io"
+	"log"
+	"net/http"
 	"net/netip"
 	"os"
 	"path"
 	"time"
 
 	"github.com/Shayan-Fincher/NebulaCertServer.git/internal"
-	"github.com/slackhq/nebula/cert"
 	"github.com/spf13/cobra"
 )
 
@@ -25,40 +27,50 @@ Cobra is a CLI library for Go that empowers applications.
 This application is a tool to generate the needed files
 to quickly create a Cobra application.`,
 	Run: func(cmd *cobra.Command, args []string) {
-		param := &internal.Cert_parameters{
-			RequestType:      "ca",
-			CA_cert_duration: time.Now().AddDate(2, 0, 0),
-		}
 
-		Cacert, Cakey, _ := internal.GenerateCert(param, nil)
 		certpath, _ := cmd.Flags().GetString("path")
-
-		os.WriteFile(path.Join(certpath, "ca.crt"), Cacert, 0644)
-		os.WriteFile(path.Join(certpath, "ca.key"), Cakey, 0644)
-		param2 := &internal.Cert_parameters{
-			RequestType: "enroll",
-			CAcert:      Cacert,
-			CAkey:       Cakey,
-		}
-		t := &cert.TBSCertificate{
-			Version:  cert.Version2,
-			Name:     "Host cert Machine 1",
-			NotAfter: time.Now().AddDate(0, 6, 0),
-			Curve:    cert.Curve_CURVE25519,
-			Networks: []netip.Prefix{
-				netip.MustParsePrefix("192.168.0.20/0"),
-			},
-			Groups: []string{"group1,group2"},
-		}
-		Hostcert, Hostkey, _ := internal.GenerateCert(param2, t)
-
-		os.WriteFile(path.Join(certpath, "host.crt"), Hostcert, 0644)
-		os.WriteFile(path.Join(certpath, "host.key"), Hostkey, 0644)
 		dbinfo := &internal.DB_info{
 			Path:   path.Join(certpath, "nebula.db"),
 			Driver: "sqlite3",
 		}
 		dbinfo.Init_database()
+		rec_CAcert, rec_CAkey, _ := dbinfo.CheckAndAddCA()
+
+		host_id, _ := os.ReadFile("/etc/machine-id")
+		req, err := http.Get("http://ipv4.icanhazip.com")
+		if err != nil {
+			panic(err)
+		}
+		defer req.Body.Close()
+		ip, _ := io.ReadAll(req.Body)
+
+		Cert_param := &internal.Cert_parameters{
+			RequestType:        "enroll",
+			Host_cert_duration: time.Now().AddDate(0, 2, 0),
+			CAcert:             rec_CAcert,
+			CAkey:              rec_CAkey,
+			Host_name:          "Host 1",
+			Groups:             []string{"Group1,Servers"},
+			Network: []netip.Prefix{
+				netip.MustParsePrefix("10.128.0.10/24"),
+			},
+		}
+		Client_info := &internal.DB_Hosts{
+			Name:          Cert_param.Host_name,
+			IDHash:        string(host_id),
+			JoinDate:      time.Now().String(),
+			LastRenewDate: time.Now().String(),
+			JoinPubIP:     string(ip),
+		}
+
+		HostCer, Hostkey, err := dbinfo.CheckAndAddHost(Cert_param, Client_info)
+		if err != nil {
+			log.Fatal("Error during cert generate")
+		}
+		print(string(HostCer))
+		os.WriteFile(path.Join(certpath, "host.crt"), HostCer, 0644)
+		print(string(Hostkey))
+		os.WriteFile(path.Join(certpath, "host.key"), Hostkey, 0644)
 
 	},
 }

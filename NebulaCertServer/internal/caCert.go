@@ -3,6 +3,7 @@ package internal
 import (
 	"crypto/rand"
 	"encoding/json"
+	"net/netip"
 	"strings"
 	"time"
 
@@ -17,6 +18,9 @@ type Cert_parameters struct {
 	CAkey              []byte
 	CA_cert_duration   time.Time
 	Host_cert_duration time.Time
+	Host_name          string
+	Groups             []string
+	Network            []netip.Prefix
 }
 
 func ClientCertInfo(inputRequest []byte) (*cert.TBSCertificate, error) {
@@ -29,14 +33,15 @@ func ClientCertInfo(inputRequest []byte) (*cert.TBSCertificate, error) {
 	return json_unmarshal, nil
 }
 
-func GenerateCert(c *Cert_parameters, CertTemplate *cert.TBSCertificate) (certBytes []byte, privBytes []byte, err error) {
+func GenerateCert(c *Cert_parameters) (certBytes []byte, privBytes []byte, err error) {
 
 	publickey, privatekey, err := ed25519.GenerateKey(rand.Reader)
 	var signedCert cert.Certificate
+	var TBS cert.TBSCertificate
 	switch strings.ToLower(c.RequestType) {
 	case "ca":
 		if len(c.CAcert) == 0 && len(c.CAkey) == 0 {
-			CATemplate := &cert.TBSCertificate{
+			TBS = cert.TBSCertificate{
 				Version:   cert.Version2,
 				Name:      "Nebula CA",
 				IsCA:      true,
@@ -45,7 +50,7 @@ func GenerateCert(c *Cert_parameters, CertTemplate *cert.TBSCertificate) (certBy
 				NotAfter:  c.CA_cert_duration,
 				Curve:     cert.Curve_CURVE25519,
 			}
-			signedCert, err = CATemplate.Sign(nil, cert.Curve_CURVE25519, privatekey)
+			signedCert, err = TBS.Sign(nil, cert.Curve_CURVE25519, privatekey)
 			if err != nil {
 				panic(err)
 			}
@@ -71,7 +76,7 @@ func GenerateCert(c *Cert_parameters, CertTemplate *cert.TBSCertificate) (certBy
 			println("Cert has been modified. please provide correct certificate")
 		}
 
-		CertClientTemplate := &cert.TBSCertificate{
+		TBS = cert.TBSCertificate{
 			Version:   HostCertUnmarshal.Version(),
 			IsCA:      false,
 			PublicKey: publickey,
@@ -83,14 +88,11 @@ func GenerateCert(c *Cert_parameters, CertTemplate *cert.TBSCertificate) (certBy
 			Networks:  HostCertUnmarshal.Networks(),
 		}
 
-		signedCert, err = CertClientTemplate.Sign(CACertUnmarshal, cert.Curve_CURVE25519, CAKeyUnmarshal)
+		signedCert, err = TBS.Sign(CACertUnmarshal, cert.Curve_CURVE25519, CAKeyUnmarshal)
 		if err != nil {
 			panic(err)
 		}
 	case "enroll":
-		CertTemplate.PublicKey = publickey
-		CertTemplate.IsCA = false
-		CertTemplate.NotBefore = time.Now()
 		CACertUnmarshal, _, err := cert.UnmarshalCertificateFromPEM(c.CAcert)
 		if err != nil {
 			println("Cannot unmarshal Host certificate")
@@ -101,7 +103,18 @@ func GenerateCert(c *Cert_parameters, CertTemplate *cert.TBSCertificate) (certBy
 			println("Cannot unmarshal CA key")
 			panic(err)
 		}
-		signedCert, err = CertTemplate.Sign(CACertUnmarshal, cert.Curve_CURVE25519, CAKeyUnmarshal)
+		TBS = cert.TBSCertificate{
+			Version:   cert.Version2,
+			IsCA:      false,
+			PublicKey: publickey,
+			Name:      c.Host_name,
+			Curve:     cert.Curve_CURVE25519,
+			Groups:    c.Groups,
+			NotBefore: time.Now(),
+			NotAfter:  c.Host_cert_duration,
+			Networks:  c.Network,
+		}
+		signedCert, err = TBS.Sign(CACertUnmarshal, cert.Curve_CURVE25519, CAKeyUnmarshal)
 	}
 
 	// 2. Marshal and Save to Files
