@@ -7,7 +7,6 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"net/netip"
 	"os"
 	"path"
 	"time"
@@ -51,19 +50,20 @@ to quickly create a Cobra application.`,
 			CAkey:              rec_CAkey,
 			Host_name:          "Host 1",
 			Groups:             []string{"Group1,Servers"},
-			Network: []netip.Prefix{
-				netip.MustParsePrefix("10.128.0.10/24"),
-			},
 		}
 		Client_info := &internal.DB_Hosts{
 			Name:          Cert_param.Host_name,
-			IDHash:        string(host_id),
+			IDHash:        string(host_id[:len(host_id)-1]),
 			JoinDate:      time.Now().String(),
 			LastRenewDate: time.Now().String(),
-			JoinPubIP:     string(ip),
+			JoinPubIP:     string(ip[:len(ip)-1]),
 		}
 
-		HostCer, Hostkey, err := dbinfo.CheckAndAddHost(Cert_param, Client_info)
+		nebula_config := &internal.DB_Nebula_info{
+			IP_Range: "192.168.100.0/24",
+		}
+
+		HostCer, Hostkey, err := dbinfo.CheckAndAddHost(Cert_param, Client_info, nebula_config)
 		if err != nil {
 			log.Fatal("Error during cert generate")
 		}

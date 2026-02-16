@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"log"
+	"net/netip"
 	"reflect"
+	"slices"
 	"time"
 
 	"github.com/slackhq/nebula/cert"
@@ -19,16 +21,16 @@ type DB_info struct {
 
 // INIT DB Tables
 type DB_Hosts struct {
-	ID            int64  `db:"id"`
-	Name          string `db:"name"`
-	IDHash        string `db:"id_hash"`
-	JoinDate      string `db:"join_date"`       // ISO8601: "2025-01-01 12:34:56"
-	LastRenewDate string `db:"last_renew_date"` // nullable text
-	JoinPubIP     string `db:"join_pub_IP"`     // nullable text
-	Hostcert      string `db:"host_cer"`        // nullable text
-	IsBlocked     bool   `db:"is_blocked"`      // INTEGER 0/1 → bool
+	ID            int64 `gorm:"primaryKey;autoIncrement:true"`
+	Name          string
+	IDHash        string
+	JoinDate      string
+	LastRenewDate string
+	JoinPubIP     string
+	NebulaIP      string
+	Hostcert      string
+	IsBlocked     bool
 }
-
 type DB_RelayInfo struct {
 	ID     int64  `db:"id"`
 	IDHash string `db:"id_hash"` // TEXT, can be NULL if needed
@@ -57,12 +59,17 @@ type DB_AdminToken struct {
 }
 
 type DB_CACert struct {
-	ID         int64  `db:"id"`
+	ID         int64  `gorm:"primaryKey"`
 	Cert       string `db:"cert"`        // TEXT NOT NULL
 	PrivateKey string `db:"private_key"` // TEXT NOT NULL
 	CreateAt   string `db:"create_at"`   // TEXT NOT NULL, ISO8601
 	ExpireAt   string `db:"expire_at"`   // TEXT, nullable
 	Revoken    bool   `db:"revoken"`     // INTEGER 0/1 → bool (0 = not revoked, 1 = revoked)
+}
+
+type DB_Nebula_info struct {
+	ID       int64 `gorm:"primaryKey"`
+	IP_Range string
 }
 
 func (db_info *DB_info) Init_database() {
@@ -77,6 +84,7 @@ func (db_info *DB_info) Init_database() {
 		DB_WaitingList{},
 		DB_AdminToken{},
 		DB_CACert{},
+		DB_Nebula_info{},
 	}
 	log.Println("Initializing database ....")
 	for _, table := range tables {
@@ -129,15 +137,24 @@ func (db_info *DB_info) CheckAndAddCA() ([]byte, []byte, error) {
 	}
 }
 
-func (db_info *DB_info) CheckAndAddHost(CertParameter *Cert_parameters, host_info *DB_Hosts) ([]byte, []byte, error) {
+func (db_info *DB_info) CheckAndAddHost(CertParameter *Cert_parameters, host_info *DB_Hosts, nebula_config *DB_Nebula_info) ([]byte, []byte, error) {
 
 	db, err := gorm.Open(sqlite.Open(db_info.Path), &gorm.Config{})
 	if err != nil {
 		panic("failed to connect database")
 	}
 	ctx := context.Background()
-	db_hosts, err := gorm.G[*DB_Hosts](db).Where("IDHash = ?", host_info.IDHash).Find(ctx)
+	db_hosts, err := gorm.G[*DB_Hosts](db).Where("id_hash = ?", host_info.IDHash).First(ctx)
 	if err != nil {
+
+		free_ip, err := db_info.CheckAndAddIP(nebula_config)
+		if err != nil {
+			panic(err)
+		}
+		CertParameter.Network = []netip.Prefix{
+			free_ip,
+		}
+
 		Hostcert, Hostkey, err := GenerateCert(CertParameter)
 		if err != nil {
 			return nil, nil, errors.New("Host is availabe in the database...")
@@ -145,11 +162,57 @@ func (db_info *DB_info) CheckAndAddHost(CertParameter *Cert_parameters, host_inf
 		internal_host_info := host_info
 		host_info.Hostcert = string(Hostcert)
 		host_info.JoinDate = time.Now().String()
+		host_info.NebulaIP = free_ip.String()
 
 		gorm.G[*DB_Hosts](db).Create(ctx, &internal_host_info)
 		return Hostcert, Hostkey, nil
 	} else {
-		return []byte(db_hosts[0].Hostcert), nil, nil
+		return []byte(db_hosts.Hostcert), nil, nil
 	}
 
+}
+
+func (db_info *DB_info) CheckAndAddIP(nebula_config *DB_Nebula_info) (netip.Prefix, error) {
+
+	db, err := gorm.Open(sqlite.Open(db_info.Path), &gorm.Config{})
+	if err != nil {
+		panic("failed to connect database")
+	}
+
+	var host_info *[]DB_Hosts
+
+	db.Select("nebula_ip").Find(&host_info)
+	nebula_ip_range, err := netip.ParsePrefix(nebula_config.IP_Range)
+	if err != nil {
+		panic(err)
+	}
+
+	start_ip := nebula_ip_range.Masked().Addr().Next()
+
+	if len(*host_info) != 0 {
+		var parsed_ips []netip.Addr
+		for _, hosts_record := range *host_info {
+			ip, err := netip.ParseAddr(hosts_record.NebulaIP)
+			if err != nil {
+				panic(err)
+			}
+			parsed_ips = append(parsed_ips, ip)
+		}
+		slices.SortFunc(parsed_ips, func(a, b netip.Addr) int {
+			return a.Compare(b)
+		})
+
+		for _, db_ip := range parsed_ips {
+
+			if db_ip.Compare(start_ip) > 0 {
+
+				return netip.PrefixFrom(db_ip, nebula_ip_range.Bits()), nil
+			}
+			start_ip.Next()
+
+		}
+	} else {
+		return netip.PrefixFrom(start_ip, nebula_ip_range.Bits()), nil
+	}
+	return netip.Prefix{}, errors.New("No Space left in the IP range. Please check the allocated IPs.")
 }
