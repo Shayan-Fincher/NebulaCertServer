@@ -74,6 +74,7 @@ func GenerateCert(c *Cert_parameters) (certBytes []byte, privBytes []byte, err e
 		// Check if certificate is valid
 		if check_tamper := HostCertUnmarshal.CheckSignature(CACertUnmarshal.PublicKey()); !check_tamper {
 			println("Cert has been modified. please provide correct certificate")
+			return nil, nil, err
 		}
 
 		TBS = cert.TBSCertificate{
