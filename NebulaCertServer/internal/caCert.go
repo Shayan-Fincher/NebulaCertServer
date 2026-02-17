@@ -3,6 +3,7 @@ package internal
 import (
 	"crypto/rand"
 	"encoding/json"
+	"fmt"
 	"net/netip"
 	"strings"
 	"time"
@@ -13,7 +14,7 @@ import (
 
 type Cert_parameters struct {
 	RequestType        string
-	HostCertFile       []byte
+	HostCert           []byte
 	CAcert             []byte
 	CAkey              []byte
 	CA_cert_duration   time.Time
@@ -36,6 +37,9 @@ func ClientCertInfo(inputRequest []byte) (*cert.TBSCertificate, error) {
 func GenerateCert(c *Cert_parameters) (certBytes []byte, privBytes []byte, err error) {
 
 	publickey, privatekey, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		panic(err)
+	}
 	var signedCert cert.Certificate
 	var TBS cert.TBSCertificate
 	switch strings.ToLower(c.RequestType) {
@@ -66,7 +70,7 @@ func GenerateCert(c *Cert_parameters) (certBytes []byte, privBytes []byte, err e
 			println("Cannot unmarshal CA key")
 			panic(err)
 		}
-		HostCertUnmarshal, _, err := cert.UnmarshalCertificateFromPEM(c.HostCertFile)
+		HostCertUnmarshal, _, err := cert.UnmarshalCertificateFromPEM(c.HostCert)
 		if err != nil {
 			println("Cannot unmarshal Host certificate")
 			panic(err)
@@ -116,6 +120,9 @@ func GenerateCert(c *Cert_parameters) (certBytes []byte, privBytes []byte, err e
 			Networks:  c.Network,
 		}
 		signedCert, err = TBS.Sign(CACertUnmarshal, cert.Curve_CURVE25519, CAKeyUnmarshal)
+		if err != nil {
+			return nil, nil, fmt.Errorf("error signing certificate: %w", err) // Proper error return
+		}
 	}
 
 	// 2. Marshal and Save to Files

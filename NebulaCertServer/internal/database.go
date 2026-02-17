@@ -132,7 +132,6 @@ func (db_info *DB_info) CheckAndAddCA() ([]byte, []byte, error) {
 		return CAcert, CAkey, err
 
 	} else {
-		log.Println("CA is availabe in the database...")
 		return []byte(db_ca.Cert), []byte(db_ca.PrivateKey), err
 	}
 }
@@ -157,16 +156,17 @@ func (db_info *DB_info) CheckAndAddHost(CertParameter *Cert_parameters, host_inf
 
 		Hostcert, Hostkey, err := GenerateCert(CertParameter)
 		if err != nil {
-			return nil, nil, errors.New("Host is availabe in the database...")
+			return nil, nil, errors.New("Cannot generate cert...")
 		}
 		internal_host_info := host_info
 		host_info.Hostcert = string(Hostcert)
 		host_info.JoinDate = time.Now().String()
-		host_info.NebulaIP = free_ip.String()
+		host_info.NebulaIP = free_ip.Addr().String()
 
 		gorm.G[*DB_Hosts](db).Create(ctx, &internal_host_info)
 		return Hostcert, Hostkey, nil
 	} else {
+
 		return []byte(db_hosts.Hostcert), nil, nil
 	}
 
@@ -204,11 +204,15 @@ func (db_info *DB_info) CheckAndAddIP(nebula_config *DB_Nebula_info) (netip.Pref
 
 		for _, db_ip := range parsed_ips {
 
-			if db_ip.Compare(start_ip) > 0 {
+			if start_ip.Compare(db_ip) > 0 {
 
 				return netip.PrefixFrom(db_ip, nebula_ip_range.Bits()), nil
+			} else {
+				start_ip.Next()
 			}
-			start_ip.Next()
+
+		}
+		if start_ip == new(n) {
 
 		}
 	} else {

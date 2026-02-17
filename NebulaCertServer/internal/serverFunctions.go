@@ -1,16 +1,14 @@
 package internal
 
 import (
+	"encoding/json"
 	"log"
-	"path"
+	"net/http"
 	"time"
 )
 
 type Server_functions struct {
-	Path            string
 	Request_type    string
-	Database_name   string
-	Public_IP_API   string
 	CA_duration     time.Time
 	Host_duration   time.Time
 	CA_name         string
@@ -19,29 +17,40 @@ type Server_functions struct {
 	ID_Hash         string
 	PublicIP        string
 	Nebula_ip_range string
+	HostCert        []byte
 }
 
-func ServerFunction(server_functions *Server_functions, cert_param *Cert_parameters, db_hosts *DB_Hosts, nebula_info *DB_Nebula_info) (CACert, HostCert, Hostkey []byte, err error) {
+type http_post_enroll_param struct {
+	Host_name string
+	Groups    []string
+	API_key   string
+	IDHash    string
+}
+
+type http_post_renew_param struct {
+	API_key  string
+	Hostcert []byte
+}
+
+func HTTPServerFunction(server_functions *Server_functions, dbinfo *DB_info, nebula_info *DB_Nebula_info) (CACert, HostCert, Hostkey []byte, err error) {
 
 	// Configure path to save database
-	dbinfo := &DB_info{
-		Path:   path.Join(server_functions.Path, server_functions.Database_name),
-		Driver: "sqlite3",
+
+	CACert, CAkey, err := dbinfo.CheckAndAddCA()
+	if err != nil {
+		return nil, nil, nil, err
 	}
 
-	// Initialize database
-	dbinfo.Init_database()
-	CACert, CAkey, _ := dbinfo.CheckAndAddCA()
-
-	cert_param = &Cert_parameters{
+	cert_param := &Cert_parameters{
 		RequestType:        server_functions.Request_type,
 		Host_cert_duration: server_functions.Host_duration,
 		CAcert:             CACert,
 		CAkey:              CAkey,
 		Host_name:          server_functions.Host_name,
 		Groups:             server_functions.Groups,
+		HostCert:           server_functions.HostCert,
 	}
-	db_hosts = &DB_Hosts{
+	db_hosts := &DB_Hosts{
 		Name:          cert_param.Host_name,
 		IDHash:        server_functions.ID_Hash,
 		JoinDate:      time.Now().String(),
@@ -56,4 +65,89 @@ func ServerFunction(server_functions *Server_functions, cert_param *Cert_paramet
 		log.Fatal("Error during cert generate")
 	}
 	return
+}
+
+func HTTPenrollFunc(dbinfo *DB_info, nebula_info *DB_Nebula_info) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Body == nil {
+			http.Error(w, "Please send a request body", http.StatusBadRequest)
+		}
+		defer r.Body.Close()
+
+		var req http_post_enroll_param
+		type successfull_response struct {
+			CAcert   string
+			Hostcert string
+			Hostkey  string
+		}
+
+		err := json.NewDecoder(r.Body).Decode(&req)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+		}
+		server_func := &Server_functions{
+			Request_type:    "enroll",
+			Host_duration:   time.Now().AddDate(0, 2, 0),
+			Host_name:       req.Host_name,
+			Groups:          req.Groups,
+			ID_Hash:         req.IDHash,
+			PublicIP:        r.RemoteAddr,
+			Nebula_ip_range: nebula_info.IP_Range,
+		}
+
+		CAcert, Hostcert, Hostkey, err := HTTPServerFunction(server_func, dbinfo, nebula_info)
+		if err != nil {
+			http.Error(w, "Got error during host cert generation process, please try again...", http.StatusInternalServerError)
+		}
+		cert_data := successfull_response{
+			CAcert:   string(CAcert),
+			Hostcert: string(Hostcert),
+			Hostkey:  string(Hostkey),
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		json.NewEncoder(w).Encode(&cert_data)
+	}
+
+}
+
+func HTTPrenewFunc(dbinfo *DB_info, nebula_info *DB_Nebula_info) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Body == nil {
+			http.Error(w, "Please send a request body", http.StatusBadRequest)
+		}
+		defer r.Body.Close()
+
+		var req http_post_renew_param
+		type successfull_response struct {
+			CAcert   string
+			Hostcert string
+			Hostkey  string
+		}
+
+		err := json.NewDecoder(r.Body).Decode(&req)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+		}
+		server_func := &Server_functions{
+			Request_type:  "renew",
+			Host_duration: time.Now().AddDate(2, 0, 0),
+			HostCert:      req.Hostcert,
+		}
+		CAcert, Hostcert, Hostkey, err := HTTPServerFunction(server_func, dbinfo, nebula_info)
+		if err != nil {
+			http.Error(w, "Got error during host cert generation process, please try again...", http.StatusInternalServerError)
+		}
+		cert_data := successfull_response{
+			CAcert:   string(CAcert),
+			Hostcert: string(Hostcert),
+			Hostkey:  string(Hostkey),
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		json.NewEncoder(w).Encode(&cert_data)
+	}
+
 }

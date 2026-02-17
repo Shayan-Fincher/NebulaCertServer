@@ -4,6 +4,11 @@ Copyright © 2026 NAME HERE <EMAIL ADDRESS>
 package cmd
 
 import (
+	"fmt"
+	"net/http"
+	"path"
+
+	"github.com/Shayan-Fincher/NebulaCertServer.git/internal"
 	"github.com/spf13/cobra"
 )
 
@@ -18,6 +23,33 @@ Cobra is a CLI library for Go that empowers applications.
 This application is a tool to generate the needed files
 to quickly create a Cobra application.`,
 	Run: func(cmd *cobra.Command, args []string) {
+		db_path, err := cmd.Flags().GetString("path")
+		if err != nil {
+			panic(err)
+		}
+		dbinfo := &internal.DB_info{
+			Path:   path.Join(db_path, "nebula.db"),
+			Driver: "sqlite3",
+		}
+
+		// Initialize database
+		dbinfo.Init_database()
+
+		// Print CA cert to the console
+
+		CACert, _, _ := dbinfo.CheckAndAddCA()
+		fmt.Printf("Here is the CA...\n%v", string(CACert))
+
+		// Nebula conf -- SHOULD BE REMOVED AND ADD AS CONFIG
+		nebula_config := &internal.DB_Nebula_info{
+			IP_Range: "192.168.200.0/24",
+		}
+
+		// Run Http server
+		mux := http.NewServeMux()
+		mux.HandleFunc("POST /enroll", internal.HTTPenrollFunc(dbinfo, nebula_config))
+		mux.HandleFunc("POST /renew", internal.HTTPrenewFunc(dbinfo, nebula_config))
+		http.ListenAndServe(":8080", mux)
 
 	},
 }
