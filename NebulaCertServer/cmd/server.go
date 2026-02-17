@@ -23,6 +23,8 @@ Cobra is a CLI library for Go that empowers applications.
 This application is a tool to generate the needed files
 to quickly create a Cobra application.`,
 	Run: func(cmd *cobra.Command, args []string) {
+		// Create Database and a persistent connection
+
 		db_path, err := cmd.Flags().GetString("path")
 		if err != nil {
 			panic(err)
@@ -33,7 +35,8 @@ to quickly create a Cobra application.`,
 		}
 
 		// Initialize database
-		dbinfo.Init_database()
+		db_connection := dbinfo.Init_database()
+		dbinfo.DB_Connection = db_connection
 
 		// Print CA cert to the console
 

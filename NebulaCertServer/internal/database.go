@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log"
 	"net/netip"
+	"os"
 	"reflect"
 	"slices"
 	"time"
@@ -12,11 +13,13 @@ import (
 	"github.com/slackhq/nebula/cert"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 )
 
 type DB_info struct {
-	Path   string
-	Driver string
+	Path          string
+	Driver        string
+	DB_Connection *gorm.DB
 }
 
 // INIT DB Tables
@@ -72,9 +75,17 @@ type DB_Nebula_info struct {
 	IP_Range string
 }
 
-func (db_info *DB_info) Init_database() {
+func (db_info *DB_info) Init_database() *gorm.DB {
+	Logger_disable_notfound := logger.New(
+		log.New(os.Stdout, "\r\n", log.LstdFlags), // io writer
+		logger.Config{
+			IgnoreRecordNotFoundError: true, // Ignore ErrRecordNotFound error for logger
+		},
+	)
 
-	db, err := gorm.Open(sqlite.Open(db_info.Path), &gorm.Config{})
+	db, err := gorm.Open(sqlite.Open(db_info.Path), &gorm.Config{
+		Logger: Logger_disable_notfound,
+	})
 	if err != nil {
 		panic("failed to connect database")
 	}
@@ -98,15 +109,13 @@ func (db_info *DB_info) Init_database() {
 			log.Printf("Create %v table successfully", t_type.Name())
 		}
 	}
+	return db
 
 }
 
 func (db_info *DB_info) CheckAndAddCA() ([]byte, []byte, error) {
 
-	db, err := gorm.Open(sqlite.Open(db_info.Path), &gorm.Config{})
-	if err != nil {
-		panic("failed to connect database")
-	}
+	db := db_info.DB_Connection
 	ctx := context.Background()
 	db_ca, err := gorm.G[*DB_CACert](db).First(ctx)
 	if err != nil {
@@ -138,10 +147,7 @@ func (db_info *DB_info) CheckAndAddCA() ([]byte, []byte, error) {
 
 func (db_info *DB_info) CheckAndAddHost(CertParameter *Cert_parameters, host_info *DB_Hosts, nebula_config *DB_Nebula_info) ([]byte, []byte, error) {
 
-	db, err := gorm.Open(sqlite.Open(db_info.Path), &gorm.Config{})
-	if err != nil {
-		panic("failed to connect database")
-	}
+	db := db_info.DB_Connection
 	ctx := context.Background()
 	db_hosts, err := gorm.G[*DB_Hosts](db).Where("id_hash = ?", host_info.IDHash).First(ctx)
 	if err != nil {
@@ -174,10 +180,7 @@ func (db_info *DB_info) CheckAndAddHost(CertParameter *Cert_parameters, host_inf
 
 func (db_info *DB_info) CheckAndAddIP(nebula_config *DB_Nebula_info) (netip.Prefix, error) {
 
-	db, err := gorm.Open(sqlite.Open(db_info.Path), &gorm.Config{})
-	if err != nil {
-		panic("failed to connect database")
-	}
+	db := db_info.DB_Connection
 
 	var host_info *[]DB_Hosts
 
@@ -187,7 +190,7 @@ func (db_info *DB_info) CheckAndAddIP(nebula_config *DB_Nebula_info) (netip.Pref
 		panic(err)
 	}
 
-	start_ip := nebula_ip_range.Masked().Addr().Next()
+	current_ip := nebula_ip_range.Masked().Addr().Next()
 
 	if len(*host_info) != 0 {
 		var parsed_ips []netip.Addr
@@ -198,25 +201,29 @@ func (db_info *DB_info) CheckAndAddIP(nebula_config *DB_Nebula_info) (netip.Pref
 			}
 			parsed_ips = append(parsed_ips, ip)
 		}
+
 		slices.SortFunc(parsed_ips, func(a, b netip.Addr) int {
 			return a.Compare(b)
 		})
 
+		// Find first gap in sorted IPs or next available after all used IPs
 		for _, db_ip := range parsed_ips {
-
-			if start_ip.Compare(db_ip) > 0 {
-
-				return netip.PrefixFrom(db_ip, nebula_ip_range.Bits()), nil
-			} else {
-				start_ip.Next()
+			if current_ip.Compare(db_ip) < 0 {
+				// Found a gap - start_ip is available
+				break
 			}
-
+			// start_ip is taken or we passed it, try next
+			current_ip = db_ip.Next()
+			if !current_ip.IsValid() {
+				return netip.Prefix{}, errors.New("No space left in the IP range")
+			}
 		}
-		if start_ip == new(n) {
-
-		}
-	} else {
-		return netip.PrefixFrom(start_ip, nebula_ip_range.Bits()), nil
 	}
-	return netip.Prefix{}, errors.New("No Space left in the IP range. Please check the allocated IPs.")
+
+	// Verify the IP is still within the allowed range
+	if !nebula_ip_range.Contains(current_ip) {
+		return netip.Prefix{}, errors.New("No space left in the IP range")
+	}
+
+	return netip.PrefixFrom(current_ip, nebula_ip_range.Bits()), nil
 }
