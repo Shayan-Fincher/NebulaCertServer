@@ -2,7 +2,6 @@ package internal
 
 import (
 	"encoding/json"
-	"log"
 	"net/http"
 	"time"
 )
@@ -53,8 +52,8 @@ func HTTPServerFunction(server_functions *Server_functions, dbinfo *DB_info, neb
 	db_hosts := &DB_Hosts{
 		Name:          cert_param.Host_name,
 		IDHash:        server_functions.ID_Hash,
-		JoinDate:      time.Now().String(),
-		LastRenewDate: time.Now().String(),
+		JoinDate:      time.Now().Format(time.RFC1123),
+		LastRenewDate: time.Now().Format(time.RFC1123),
 		JoinPubIP:     server_functions.PublicIP,
 	}
 
@@ -62,7 +61,7 @@ func HTTPServerFunction(server_functions *Server_functions, dbinfo *DB_info, neb
 
 	HostCert, Hostkey, err = dbinfo.CheckAndAddHost(cert_param, db_hosts, nebula_info)
 	if err != nil {
-		log.Fatal("Error during cert generate")
+		return
 	}
 	return
 }
@@ -71,6 +70,7 @@ func HTTPenrollFunc(dbinfo *DB_info, nebula_info *DB_Nebula_info) http.HandlerFu
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Body == nil {
 			http.Error(w, "Please send a request body", http.StatusBadRequest)
+			return
 		}
 		defer r.Body.Close()
 
@@ -84,6 +84,7 @@ func HTTPenrollFunc(dbinfo *DB_info, nebula_info *DB_Nebula_info) http.HandlerFu
 		err := json.NewDecoder(r.Body).Decode(&req)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
 		}
 		server_func := &Server_functions{
 			Request_type:    "enroll",
@@ -97,7 +98,8 @@ func HTTPenrollFunc(dbinfo *DB_info, nebula_info *DB_Nebula_info) http.HandlerFu
 
 		CAcert, Hostcert, Hostkey, err := HTTPServerFunction(server_func, dbinfo, nebula_info)
 		if err != nil {
-			http.Error(w, "Got error during host cert generation process, please try again...", http.StatusInternalServerError)
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
 		}
 		cert_data := successfull_response{
 			CAcert:   string(CAcert),
@@ -116,6 +118,7 @@ func HTTPrenewFunc(dbinfo *DB_info, nebula_info *DB_Nebula_info) http.HandlerFun
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Body == nil {
 			http.Error(w, "Please send a request body", http.StatusBadRequest)
+			return
 		}
 		defer r.Body.Close()
 
@@ -129,6 +132,7 @@ func HTTPrenewFunc(dbinfo *DB_info, nebula_info *DB_Nebula_info) http.HandlerFun
 		err := json.NewDecoder(r.Body).Decode(&req)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
 		}
 		server_func := &Server_functions{
 			Request_type:  "renew",
@@ -137,7 +141,8 @@ func HTTPrenewFunc(dbinfo *DB_info, nebula_info *DB_Nebula_info) http.HandlerFun
 		}
 		CAcert, Hostcert, Hostkey, err := HTTPServerFunction(server_func, dbinfo, nebula_info)
 		if err != nil {
-			http.Error(w, "Got error during host cert generation process, please try again...", http.StatusInternalServerError)
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
 		}
 		cert_data := successfull_response{
 			CAcert:   string(CAcert),

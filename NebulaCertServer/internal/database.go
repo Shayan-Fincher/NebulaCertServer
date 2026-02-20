@@ -3,6 +3,7 @@ package internal
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"net/netip"
 	"os"
@@ -24,50 +25,49 @@ type DB_info struct {
 
 // INIT DB Tables
 type DB_Hosts struct {
-	ID            int64 `gorm:"primaryKey;autoIncrement:true"`
+	ID            int64 `gorm:"autoIncrement:true"`
 	Name          string
-	IDHash        string
+	IDHash        string `gorm:"primaryKey"`
 	JoinDate      string
 	LastRenewDate string
 	JoinPubIP     string
 	NebulaIP      string
-	Hostcert      string
 	IsBlocked     bool
 }
 type DB_RelayInfo struct {
-	ID     int64  `db:"id"`
-	IDHash string `db:"id_hash"` // TEXT, can be NULL if needed
-	Name   string `db:"name"`    // TEXT NOT NULL
-	IP     string `db:"IP"`      // TEXT, nullable (NULL allowed)
-	Port   int64  `db:"port"`    // INTEGER, nullable (NULL allowed)
-	Active bool   `db:"active"`  // INTEGER 0/1 → bool (1 = true)
+	ID     int64  `gorm:"autoIncrement:true"`
+	IDHash string `gorm:"primaryKey"`
+	Name   string
+	IP     string
+	Port   int64
+	Active bool
 }
 
 type DB_WaitingList struct {
-	ID            int64  `db:"id"`
-	IDHash        string `db:"id_hash"`        // TEXT, nullable if needed
-	Name          string `db:"name"`           // TEXT NOT NULL
-	IP            string `db:"IP"`             // TEXT, nullable
-	RequestedDate string `db:"requested_date"` // TEXT NOT NULL, ISO8601
-	Accepted      bool   `db:"accepted"`       // INTEGER 0/1 → bool
+	ID            int64  `gorm:"autoIncrement:true"`
+	IDHash        string `gorm:"primaryKey"`
+	Name          string
+	IP            string
+	RequestedDate string
+	Accepted      bool
 }
 
 type DB_AdminToken struct {
-	ID        int64  `db:"id"`
-	Token     string `db:"token"`      // TEXT NOT NULL
-	CreatedAt string `db:"created_at"` // TEXT NOT NULL, ISO8601
-	ExpireAt  string `db:"expire_at"`  // TEXT, nullable
-	UpdatedAt string `db:"updated_at"` // TEXT, nullable
-	Revoken   bool   `db:"revoken"`    // INTEGER 0/1 → bool (0 = not revoked, 1 = rev
+	ID        int64  `gorm:"autoIncrement:true"`
+	Token     string `gorm:"primaryKey"`
+	CreatedAt string
+	ExpireAt  string
+	Permanent bool
+	Revoken   bool
 }
 
 type DB_CACert struct {
-	ID         int64  `gorm:"primaryKey"`
-	Cert       string `db:"cert"`        // TEXT NOT NULL
-	PrivateKey string `db:"private_key"` // TEXT NOT NULL
-	CreateAt   string `db:"create_at"`   // TEXT NOT NULL, ISO8601
-	ExpireAt   string `db:"expire_at"`   // TEXT, nullable
-	Revoken    bool   `db:"revoken"`     // INTEGER 0/1 → bool (0 = not revoked, 1 = revoked)
+	ID         int64  `gorm:"autoIncrement:true"`
+	Cert       string `gorm:"primaryKey"`
+	PrivateKey string
+	CreateAt   string
+	ExpireAt   string
+	Revoken    bool
 }
 
 type DB_Nebula_info struct {
@@ -133,8 +133,8 @@ func (db_info *DB_info) CheckAndAddCA() ([]byte, []byte, error) {
 		db_ca_info := &DB_CACert{
 			Cert:       string(CAcert),
 			PrivateKey: string(CAkey),
-			CreateAt:   cert_template_ca.NotBefore.String(),
-			ExpireAt:   cert_template_ca.NotAfter.String(),
+			CreateAt:   cert_template_ca.NotBefore.Format(time.RFC1123),
+			ExpireAt:   cert_template_ca.NotAfter.Format(time.RFC1123),
 			Revoken:    false,
 		}
 		gorm.G[*DB_CACert](db).Create(ctx, &db_ca_info)
@@ -165,15 +165,14 @@ func (db_info *DB_info) CheckAndAddHost(CertParameter *Cert_parameters, host_inf
 			return nil, nil, errors.New("Cannot generate cert...")
 		}
 		internal_host_info := host_info
-		host_info.Hostcert = string(Hostcert)
-		host_info.JoinDate = time.Now().String()
+		host_info.JoinDate = time.Now().Format(time.RFC1123)
 		host_info.NebulaIP = free_ip.Addr().String()
 
 		gorm.G[*DB_Hosts](db).Create(ctx, &internal_host_info)
 		return Hostcert, Hostkey, nil
 	} else {
 
-		return []byte(db_hosts.Hostcert), nil, nil
+		return nil, nil, fmt.Errorf("The %v is exists. Please contact administrator", db_hosts.Name)
 	}
 
 }
@@ -226,4 +225,30 @@ func (db_info *DB_info) CheckAndAddIP(nebula_config *DB_Nebula_info) (netip.Pref
 	}
 
 	return netip.PrefixFrom(current_ip, nebula_ip_range.Bits()), nil
+}
+
+func (db_info *DB_info) CheckToken(Token string) (result bool, err error) {
+	db := db_info.DB_Connection
+
+	ctx := context.Background()
+	result_token, err := gorm.G[*DB_AdminToken](db).Where("token = ?", Token).First(ctx)
+	if err != nil {
+		return false, fmt.Errorf("Token not found. please provide the correct token.")
+	}
+	token_date, err := time.Parse(time.RFC1123, result_token.ExpireAt)
+	if err != nil {
+		return false, fmt.Errorf("Cannot parse token date.")
+	}
+	if result_token.Revoken {
+		if result_token.Permanent {
+			return true, nil
+		} else if token_date.After(time.Now()) {
+			return true, nil
+		} else {
+			return false, fmt.Errorf("Unknown error occure during the reading token.")
+		}
+
+	} else {
+		return false, fmt.Errorf("Token is revoken. Please create a new token.")
+	}
 }
