@@ -24,41 +24,13 @@ type DB_info struct {
 }
 
 // INIT DB Tables
-type DB_Hosts struct {
-	ID            int64 `gorm:"autoIncrement:true"`
-	Name          string
-	IDHash        string `gorm:"primaryKey"`
-	JoinDate      string
-	LastRenewDate string
-	JoinPubIP     string
-	NebulaIP      string
-	IsBlocked     bool
-}
+
 type DB_RelayInfo struct {
-	ID     int64  `gorm:"autoIncrement:true"`
 	IDHash string `gorm:"primaryKey"`
 	Name   string
 	IP     string
 	Port   int64
 	Active bool
-}
-
-type DB_WaitingList struct {
-	ID            int64  `gorm:"autoIncrement:true"`
-	IDHash        string `gorm:"primaryKey"`
-	Name          string
-	IP            string
-	RequestedDate string
-	Accepted      bool
-}
-
-type DB_AdminToken struct {
-	ID        int64  `gorm:"autoIncrement:true"`
-	Token     string `gorm:"primaryKey"`
-	CreatedAt string
-	ExpireAt  string
-	Permanent bool
-	Revoken   bool
 }
 
 type DB_CACert struct {
@@ -73,6 +45,17 @@ type DB_CACert struct {
 type DB_Nebula_info struct {
 	ID       int64 `gorm:"primaryKey"`
 	IP_Range string
+}
+
+type DB_Hosts struct {
+	Name          string
+	IDHash        string `gorm:"primaryKey"`
+	JoinDate      string
+	LastRenewDate string
+	ExpireDate    string
+	JoinPubIP     string
+	NebulaIP      string
+	IsBlocked     bool
 }
 
 func (db_info *DB_info) Init_database() *gorm.DB {
@@ -227,6 +210,20 @@ func (db_info *DB_info) CheckAndAddIP(nebula_config *DB_Nebula_info) (netip.Pref
 	return netip.PrefixFrom(current_ip, nebula_ip_range.Bits()), nil
 }
 
+type DB_AdminToken struct {
+	Token     string `gorm:"primaryKey"`
+	CreatedAt string
+	ExpireAt  string
+	Permanent bool
+	Revoken   bool
+}
+
+type Token interface {
+	CheckToken(Token string) (result bool, err error)
+	AddToken(Token_data *DB_AdminToken) (result bool, err error)
+	DeleteToken(Token string) (result bool, err error)
+}
+
 func (db_info *DB_info) CheckToken(Token string) (result bool, err error) {
 	db := db_info.DB_Connection
 
@@ -245,10 +242,96 @@ func (db_info *DB_info) CheckToken(Token string) (result bool, err error) {
 		} else if token_date.After(time.Now()) {
 			return true, nil
 		} else {
-			return false, fmt.Errorf("Unknown error occure during the reading token.")
+			return false, fmt.Errorf("Token is expired. Please generate a new token.")
 		}
 
 	} else {
 		return false, fmt.Errorf("Token is revoken. Please create a new token.")
 	}
+}
+
+func (db_info *DB_info) AddToken(Token_data *DB_AdminToken) (result bool, err error) {
+	db := db_info.DB_Connection
+
+	ctx := context.Background()
+
+	err = gorm.G[DB_AdminToken](db).Create(ctx, Token_data)
+	if err != nil {
+		return false, fmt.Errorf("Cannot create token.")
+	}
+	return true, nil
+}
+
+func (db_info *DB_info) DeleteToken(Token string) (result bool, err error) {
+	db := db_info.DB_Connection
+
+	ctx := context.Background()
+
+	_, err = gorm.G[DB_AdminToken](db).Where("token = ?", Token).Delete(ctx)
+	if err != nil {
+		return false, fmt.Errorf("Cannot delete token.")
+	}
+	return true, nil
+}
+
+type DB_WaitingList struct {
+	IDHash        string `gorm:"primaryKey"`
+	Name          string
+	IP            string
+	RequestedDate string
+	Accepted      bool
+}
+
+type Waiting interface {
+	CheckStatusWaiting(IDHash string) (result bool, err error)
+	AddWaiting(WaitingList *DB_WaitingList) (result bool, err error)
+	DeleteWaiting(IDHash string) (result bool, err error)
+	SetStatusWaiting(IDHash string) (result bool, err error)
+}
+
+func (db_info *DB_info) CheckStatusWaiting(IDHash string) (result bool, err error) {
+	db := db_info.DB_Connection
+
+	ctx := context.Background()
+	result_check, err := gorm.G[*DB_WaitingList](db).Where("id_hash = ?", IDHash).First(ctx)
+	if err != nil {
+		return false, fmt.Errorf("IDHash not found. please provide the correct value.")
+	}
+	return result_check.Accepted, nil
+}
+
+func (db_info *DB_info) AddWaiting(WaitingList *DB_WaitingList) (result bool, err error) {
+	db := db_info.DB_Connection
+
+	ctx := context.Background()
+	err = gorm.G[DB_WaitingList](db).Create(ctx, WaitingList)
+	if err != nil {
+		return false, fmt.Errorf("An unexpected error has occurred during the record add.")
+	}
+	return true, nil
+
+}
+
+func (db_info *DB_info) DeleteWaiting(IDHash string) (result bool, err error) {
+	db := db_info.DB_Connection
+
+	ctx := context.Background()
+	_, err = gorm.G[DB_WaitingList](db).Where("id_hash = ?", IDHash).Delete(ctx)
+	if err != nil {
+		return false, fmt.Errorf("An unexpected error has occurred during the record removal.")
+	}
+	return true, nil
+}
+
+func (db_info *DB_info) SetStatusWaiting(IDHash string, Status bool) (result bool, err error) {
+	db := db_info.DB_Connection
+
+	ctx := context.Background()
+	status_record, err := gorm.G[*DB_WaitingList](db).Where("id_hash = ?", IDHash).First(ctx)
+	if err != nil {
+		return false, fmt.Errorf("IDHash not found. please provide the correct value.")
+	}
+	status_record.Accepted = Status
+	db.Save(status_record)
+	return true, nil
 }

@@ -54,6 +54,7 @@ func HTTPServerFunction(server_functions *Server_functions, dbinfo *DB_info, neb
 		IDHash:        server_functions.ID_Hash,
 		JoinDate:      time.Now().Format(time.RFC1123),
 		LastRenewDate: time.Now().Format(time.RFC1123),
+		ExpireDate:    server_functions.Host_duration.Format(time.RFC1123),
 		JoinPubIP:     server_functions.PublicIP,
 	}
 
