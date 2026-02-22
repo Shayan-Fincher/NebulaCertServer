@@ -29,18 +29,13 @@ to quickly create a Cobra application.`,
 		if err != nil {
 			panic(err)
 		}
-		dbinfo := &internal.DB_info{
-			Path:   path.Join(db_path, "nebula.db"),
-			Driver: "sqlite3",
-		}
 
 		// Initialize database
-		db_connection := dbinfo.Init_database()
-		dbinfo.DB_Connection = db_connection
+		internal.Init_database(path.Join(db_path, "nebula.db"))
 
 		// Print CA cert to the console
 
-		CACert, _, _ := dbinfo.CheckAndAddCA()
+		CACert, _, _ := internal.CheckAndAddCA()
 		fmt.Printf("Here is the CA...\n%v", string(CACert))
 
 		// Nebula conf -- SHOULD BE REMOVED AND ADD AS CONFIG
@@ -50,8 +45,8 @@ to quickly create a Cobra application.`,
 
 		// Run Http server
 		mux := http.NewServeMux()
-		mux.HandleFunc("POST /enroll", internal.HTTPenrollFunc(dbinfo, nebula_config))
-		mux.HandleFunc("POST /renew", internal.HTTPrenewFunc(dbinfo, nebula_config))
+		mux.HandleFunc("POST /enroll", internal.HTTPenrollFunc(nebula_config))
+		mux.HandleFunc("POST /renew", internal.HTTPrenewFunc(nebula_config))
 		http.ListenAndServe(":8080", mux)
 
 	},

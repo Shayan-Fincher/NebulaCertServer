@@ -31,11 +31,11 @@ type http_post_renew_param struct {
 	Hostcert []byte
 }
 
-func HTTPServerFunction(server_functions *Server_functions, dbinfo *DB_info, nebula_info *DB_Nebula_info) (CACert, HostCert, Hostkey []byte, err error) {
+func HTTPServerFunction(server_functions *Server_functions, nebula_info *DB_Nebula_info) (CACert, HostCert, Hostkey []byte, err error) {
 
 	// Configure path to save database
 
-	CACert, CAkey, err := dbinfo.CheckAndAddCA()
+	CACert, CAkey, err := CheckAndAddCA()
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -60,14 +60,14 @@ func HTTPServerFunction(server_functions *Server_functions, dbinfo *DB_info, neb
 
 	nebula_info.IP_Range = server_functions.Nebula_ip_range
 
-	HostCert, Hostkey, err = dbinfo.CheckAndAddHost(cert_param, db_hosts, nebula_info)
+	HostCert, Hostkey, err = CheckAndAddHost(cert_param, db_hosts, nebula_info)
 	if err != nil {
 		return
 	}
 	return
 }
 
-func HTTPenrollFunc(dbinfo *DB_info, nebula_info *DB_Nebula_info) http.HandlerFunc {
+func HTTPenrollFunc(nebula_info *DB_Nebula_info) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Body == nil {
 			http.Error(w, "Please send a request body", http.StatusBadRequest)
@@ -97,7 +97,7 @@ func HTTPenrollFunc(dbinfo *DB_info, nebula_info *DB_Nebula_info) http.HandlerFu
 			Nebula_ip_range: nebula_info.IP_Range,
 		}
 
-		CAcert, Hostcert, Hostkey, err := HTTPServerFunction(server_func, dbinfo, nebula_info)
+		CAcert, Hostcert, Hostkey, err := HTTPServerFunction(server_func, nebula_info)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
@@ -115,7 +115,7 @@ func HTTPenrollFunc(dbinfo *DB_info, nebula_info *DB_Nebula_info) http.HandlerFu
 
 }
 
-func HTTPrenewFunc(dbinfo *DB_info, nebula_info *DB_Nebula_info) http.HandlerFunc {
+func HTTPrenewFunc(nebula_info *DB_Nebula_info) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Body == nil {
 			http.Error(w, "Please send a request body", http.StatusBadRequest)
@@ -140,7 +140,7 @@ func HTTPrenewFunc(dbinfo *DB_info, nebula_info *DB_Nebula_info) http.HandlerFun
 			Host_duration: time.Now().AddDate(2, 0, 0),
 			HostCert:      req.Hostcert,
 		}
-		CAcert, Hostcert, Hostkey, err := HTTPServerFunction(server_func, dbinfo, nebula_info)
+		CAcert, Hostcert, Hostkey, err := HTTPServerFunction(server_func, nebula_info)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return

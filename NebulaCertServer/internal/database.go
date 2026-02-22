@@ -58,15 +58,18 @@ type DB_Hosts struct {
 	IsBlocked     bool
 }
 
-func (db_info *DB_info) Init_database() *gorm.DB {
+var DBConnection *gorm.DB
+
+func Init_database(DB_path string) {
 	Logger_disable_notfound := logger.New(
 		log.New(os.Stdout, "\r\n", log.LstdFlags), // io writer
 		logger.Config{
 			IgnoreRecordNotFoundError: true, // Ignore ErrRecordNotFound error for logger
 		},
 	)
+	var err error
 
-	db, err := gorm.Open(sqlite.Open(db_info.Path), &gorm.Config{
+	DBConnection, err = gorm.Open(sqlite.Open(DB_path), &gorm.Config{
 		Logger: Logger_disable_notfound,
 	})
 	if err != nil {
@@ -83,24 +86,22 @@ func (db_info *DB_info) Init_database() *gorm.DB {
 	log.Println("Initializing database ....")
 	for _, table := range tables {
 		t_type := reflect.TypeOf(table)
-		if db.Migrator().HasTable(table) {
+		if DBConnection.Migrator().HasTable(table) {
 			log.Printf("Table %v already exists...", t_type.Name())
 		} else {
-			if err := db.AutoMigrate(table); err != nil {
+			if err := DBConnection.AutoMigrate(table); err != nil {
 				log.Fatalf("Error.. Cannot create table %v.\n %v", t_type.Name(), err)
 			}
 			log.Printf("Create %v table successfully", t_type.Name())
 		}
 	}
-	return db
 
 }
 
-func (db_info *DB_info) CheckAndAddCA() ([]byte, []byte, error) {
+func CheckAndAddCA() ([]byte, []byte, error) {
 
-	db := db_info.DB_Connection
 	ctx := context.Background()
-	db_ca, err := gorm.G[*DB_CACert](db).First(ctx)
+	db_ca, err := gorm.G[*DB_CACert](DBConnection).First(ctx)
 	if err != nil {
 		log.Println("No CACert found. Writing a fresh new Cert...")
 		cert_param := Cert_parameters{
@@ -120,7 +121,7 @@ func (db_info *DB_info) CheckAndAddCA() ([]byte, []byte, error) {
 			ExpireAt:   cert_template_ca.NotAfter.Format(time.RFC1123),
 			Revoken:    false,
 		}
-		gorm.G[*DB_CACert](db).Create(ctx, &db_ca_info)
+		gorm.G[*DB_CACert](DBConnection).Create(ctx, &db_ca_info)
 		return CAcert, CAkey, err
 
 	} else {
@@ -128,14 +129,13 @@ func (db_info *DB_info) CheckAndAddCA() ([]byte, []byte, error) {
 	}
 }
 
-func (db_info *DB_info) CheckAndAddHost(CertParameter *Cert_parameters, host_info *DB_Hosts, nebula_config *DB_Nebula_info) ([]byte, []byte, error) {
+func CheckAndAddHost(CertParameter *Cert_parameters, host_info *DB_Hosts, nebula_config *DB_Nebula_info) ([]byte, []byte, error) {
 
-	db := db_info.DB_Connection
 	ctx := context.Background()
-	db_hosts, err := gorm.G[*DB_Hosts](db).Where("id_hash = ?", host_info.IDHash).First(ctx)
+	db_hosts, err := gorm.G[*DB_Hosts](DBConnection).Where("id_hash = ?", host_info.IDHash).First(ctx)
 	if err != nil {
 
-		free_ip, err := db_info.CheckAndAddIP(nebula_config)
+		free_ip, err := CheckAndAddIP(nebula_config)
 		if err != nil {
 			panic(err)
 		}
@@ -151,7 +151,7 @@ func (db_info *DB_info) CheckAndAddHost(CertParameter *Cert_parameters, host_inf
 		host_info.JoinDate = time.Now().Format(time.RFC1123)
 		host_info.NebulaIP = free_ip.Addr().String()
 
-		gorm.G[*DB_Hosts](db).Create(ctx, &internal_host_info)
+		gorm.G[*DB_Hosts](DBConnection).Create(ctx, &internal_host_info)
 		return Hostcert, Hostkey, nil
 	} else {
 
@@ -160,13 +160,11 @@ func (db_info *DB_info) CheckAndAddHost(CertParameter *Cert_parameters, host_inf
 
 }
 
-func (db_info *DB_info) CheckAndAddIP(nebula_config *DB_Nebula_info) (netip.Prefix, error) {
-
-	db := db_info.DB_Connection
+func CheckAndAddIP(nebula_config *DB_Nebula_info) (netip.Prefix, error) {
 
 	var host_info *[]DB_Hosts
 
-	db.Select("nebula_ip").Find(&host_info)
+	DBConnection.Select("nebula_ip").Find(&host_info)
 	nebula_ip_range, err := netip.ParsePrefix(nebula_config.IP_Range)
 	if err != nil {
 		panic(err)
@@ -224,11 +222,10 @@ type Token interface {
 	DeleteToken(Token string) (result bool, err error)
 }
 
-func (db_info *DB_info) CheckToken(Token string) (result bool, err error) {
-	db := db_info.DB_Connection
+func CheckToken(Token string) (result bool, err error) {
 
 	ctx := context.Background()
-	result_token, err := gorm.G[*DB_AdminToken](db).Where("token = ?", Token).First(ctx)
+	result_token, err := gorm.G[*DB_AdminToken](DBConnection).Where("token = ?", Token).First(ctx)
 	if err != nil {
 		return false, fmt.Errorf("Token not found. please provide the correct token.")
 	}
@@ -250,24 +247,20 @@ func (db_info *DB_info) CheckToken(Token string) (result bool, err error) {
 	}
 }
 
-func (db_info *DB_info) AddToken(Token_data *DB_AdminToken) (result bool, err error) {
-	db := db_info.DB_Connection
-
+func AddToken(Token_data *DB_AdminToken) (result bool, err error) {
 	ctx := context.Background()
 
-	err = gorm.G[DB_AdminToken](db).Create(ctx, Token_data)
+	err = gorm.G[DB_AdminToken](DBConnection).Create(ctx, Token_data)
 	if err != nil {
 		return false, fmt.Errorf("Cannot create token.")
 	}
 	return true, nil
 }
 
-func (db_info *DB_info) DeleteToken(Token string) (result bool, err error) {
-	db := db_info.DB_Connection
-
+func DeleteToken(Token string) (result bool, err error) {
 	ctx := context.Background()
 
-	_, err = gorm.G[DB_AdminToken](db).Where("token = ?", Token).Delete(ctx)
+	_, err = gorm.G[DB_AdminToken](DBConnection).Where("token = ?", Token).Delete(ctx)
 	if err != nil {
 		return false, fmt.Errorf("Cannot delete token.")
 	}
@@ -287,24 +280,22 @@ type Waiting interface {
 	AddWaiting(WaitingList *DB_WaitingList) (result bool, err error)
 	DeleteWaiting(IDHash string) (result bool, err error)
 	SetStatusWaiting(IDHash string) (result bool, err error)
+	ListWaiting() (waitingList DB_WaitingList, err error)
 }
 
-func (db_info *DB_info) CheckStatusWaiting(IDHash string) (result bool, err error) {
-	db := db_info.DB_Connection
-
+func CheckStatusWaiting(IDHash string) (result bool, err error) {
 	ctx := context.Background()
-	result_check, err := gorm.G[*DB_WaitingList](db).Where("id_hash = ?", IDHash).First(ctx)
+	result_check, err := gorm.G[*DB_WaitingList](DBConnection).Where("id_hash = ?", IDHash).First(ctx)
 	if err != nil {
 		return false, fmt.Errorf("IDHash not found. please provide the correct value.")
 	}
 	return result_check.Accepted, nil
 }
 
-func (db_info *DB_info) AddWaiting(WaitingList *DB_WaitingList) (result bool, err error) {
-	db := db_info.DB_Connection
+func AddWaiting(WaitingList *DB_WaitingList) (result bool, err error) {
 
 	ctx := context.Background()
-	err = gorm.G[DB_WaitingList](db).Create(ctx, WaitingList)
+	err = gorm.G[DB_WaitingList](DBConnection).Create(ctx, WaitingList)
 	if err != nil {
 		return false, fmt.Errorf("An unexpected error has occurred during the record add.")
 	}
@@ -312,26 +303,37 @@ func (db_info *DB_info) AddWaiting(WaitingList *DB_WaitingList) (result bool, er
 
 }
 
-func (db_info *DB_info) DeleteWaiting(IDHash string) (result bool, err error) {
-	db := db_info.DB_Connection
+func DeleteWaiting(IDHash string) (result bool, err error) {
 
 	ctx := context.Background()
-	_, err = gorm.G[DB_WaitingList](db).Where("id_hash = ?", IDHash).Delete(ctx)
+	_, err = gorm.G[DB_WaitingList](DBConnection).Where("id_hash = ?", IDHash).Delete(ctx)
 	if err != nil {
 		return false, fmt.Errorf("An unexpected error has occurred during the record removal.")
 	}
 	return true, nil
 }
 
-func (db_info *DB_info) SetStatusWaiting(IDHash string, Status bool) (result bool, err error) {
-	db := db_info.DB_Connection
+func SetStatusWaiting(IDHash string, Status bool) (result bool, err error) {
 
 	ctx := context.Background()
-	status_record, err := gorm.G[*DB_WaitingList](db).Where("id_hash = ?", IDHash).First(ctx)
+	status_record, err := gorm.G[*DB_WaitingList](DBConnection).Where("id_hash = ?", IDHash).First(ctx)
 	if err != nil {
 		return false, fmt.Errorf("IDHash not found. please provide the correct value.")
 	}
 	status_record.Accepted = Status
-	db.Save(status_record)
+	err = DBConnection.Save(status_record).Error
+	if err != nil {
+		return false, fmt.Errorf("Cannot save the new status to the database.")
+	}
 	return true, nil
+}
+
+func ListWaiting() (waitingList *[]DB_WaitingList, err error) {
+	waiting_list := &[]DB_WaitingList{}
+	err = DBConnection.Find(waiting_list).Error
+	if err != nil {
+		return nil, fmt.Errorf("No waiting list found. please send a join request from the client.")
+	}
+	return waitingList, nil
+
 }
