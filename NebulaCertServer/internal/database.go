@@ -252,7 +252,7 @@ func AddToken(Token_data *DB_AdminToken) (result bool, err error) {
 
 	err = gorm.G[DB_AdminToken](DBConnection).Create(ctx, Token_data)
 	if err != nil {
-		return false, fmt.Errorf("Cannot create token.")
+		return false, fmt.Errorf("Cannot create token. Already exists.")
 	}
 	return true, nil
 }

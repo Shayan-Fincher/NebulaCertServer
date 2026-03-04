@@ -1,0 +1,46 @@
+package internal
+
+import (
+	"fmt"
+	"log"
+	"net/rpc"
+	"time"
+)
+
+func ListTokenClient() {
+	client, err := rpc.Dial("unix", "/tmp/nebulaCA.sock")
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer client.Close()
+
+	var reply []DB_AdminToken
+
+	if err := client.Call("FuncInput.ListTokens", Empty{}, &reply); err != nil {
+		log.Fatal(err)
+	}
+	for i, v := range reply {
+		fmt.Printf("%v   %v", i, v)
+	}
+}
+
+func AddTokenClient(token string) {
+	client, err := rpc.Dial("unix", "/tmp/nebulaCA.sock")
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer client.Close()
+
+	var reply bool
+
+	receive := DB_AdminToken{
+		Token:     token,
+		CreatedAt: time.Now().Format(time.RFC1123),
+		ExpireAt:  time.Now().AddDate(0, 3, 0).Format(time.RFC1123),
+		Permanent: true,
+		Revoken:   false,
+	}
+	if err := client.Call("FuncInput.AddToken", receive, &reply); err != nil {
+		log.Fatal(err)
+	}
+}

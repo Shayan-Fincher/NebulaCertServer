@@ -43,6 +43,9 @@ to quickly create a Cobra application.`,
 			IP_Range: "192.168.200.0/24",
 		}
 
+		//RUN Socket
+
+		go internal.SocketListen()
 		// Run Http server
 		mux := http.NewServeMux()
 		mux.HandleFunc("POST /enroll", internal.HTTPenrollFunc(nebula_config))
