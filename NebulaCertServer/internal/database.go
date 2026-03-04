@@ -262,7 +262,7 @@ func DeleteToken(Token string) (result bool, err error) {
 
 	_, err = gorm.G[DB_AdminToken](DBConnection).Where("token = ?", Token).Delete(ctx)
 	if err != nil {
-		return false, fmt.Errorf("Cannot delete token.")
+		return false, fmt.Errorf("Cannot delete token. Token not available")
 	}
 	return true, nil
 }

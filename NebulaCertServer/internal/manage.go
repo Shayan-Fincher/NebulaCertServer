@@ -27,6 +27,14 @@ func (t *FuncInput) AddToken(receive *DB_AdminToken, reply *bool) (err error) {
 	return nil
 }
 
+func (t *FuncInput) DeleteToken(receive *string, reply *bool) (err error) {
+	*reply, err = DeleteToken(*receive)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
 func SocketListen() {
 	socketPath := "/tmp/nebulaCA.sock"
 	os.Remove(socketPath)

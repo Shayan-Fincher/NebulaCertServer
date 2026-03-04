@@ -1,10 +1,28 @@
 package cmd
 
 import (
+	"crypto/rand"
+	"fmt"
+	"unicode/utf8"
+
 	"github.com/Shayan-Fincher/NebulaCertServer.git/internal"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 )
+
+const charset = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+
+func randASCII32() string {
+	b := make([]byte, 33)
+	if _, err := rand.Read(b); err != nil {
+		return ""
+	}
+	out := make([]byte, 33)
+	for i := 0; i < 33; i++ {
+		out[i] = charset[int(b[i])%len(charset)]
+	}
+	return string(out)
+}
 
 var manageCmd = &cobra.Command{
 	Use:   "manage",
@@ -13,21 +31,43 @@ var manageCmd = &cobra.Command{
 	PreRunE: func(cmd *cobra.Command, args []string) error {
 		return viper.BindPFlags(cmd.Flags())
 	},
-	Run: func(cmd *cobra.Command, args []string) {
-		if viper.GetBool("list-tokens") {
+	RunE: func(cmd *cobra.Command, args []string) error {
+		listTokens := viper.GetBool("list-tokens")
+		genToken := viper.GetBool("generate-token")
+		addToken := viper.GetString("add-token")
+		delToken := viper.GetString("delete-token")
+
+		switch {
+		case listTokens:
 			internal.ListTokenClient()
+			return nil
+
+		case genToken:
+			internal.AddTokenClient(randASCII32(), false)
+			return nil
+
+		case addToken != "":
+			tokenLength := utf8.RuneCountInString(addToken)
+			if tokenLength <= 32 || tokenLength >= 42 {
+				return fmt.Errorf("error: --add-token must be between 32 and 42 characters")
+			}
+			internal.AddTokenClient(addToken, false)
+			return nil
+
+		case delToken != "":
+			internal.DeleteTokenClient(delToken)
+			return nil
 		}
-		inputToken := viper.GetString("add-token")
-		if len(inputToken) > 0 {
-			internal.AddTokenClient(inputToken)
-		}
+
+		return nil
 	},
 }
 
 func init() {
 
 	manageCmd.Flags().Bool("list-tokens", false, "List the current tokens")
-	manageCmd.Flags().String("add-token", "", "Add a custom token to the nebula database")
+	manageCmd.Flags().Bool("generate-token", false, "Generate a short-lived token")
+	manageCmd.Flags().String("add-token", "", "Add a custom token to the nebula database. Must be between 32 and 42 characters")
 	manageCmd.Flags().String("delete-token", "", "Delete thr given token from database")
 	manageCmd.Flags().Bool("list-hosts", false, "List the pending requests for joining to the mesh")
 	manageCmd.Flags().String("set-hosts", "", "Will accept or deny a join request.")

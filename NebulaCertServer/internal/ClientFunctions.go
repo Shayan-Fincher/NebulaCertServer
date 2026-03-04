@@ -24,7 +24,7 @@ func ListTokenClient() {
 	}
 }
 
-func AddTokenClient(token string) {
+func AddTokenClient(token string, perm bool) {
 	client, err := rpc.Dial("unix", "/tmp/nebulaCA.sock")
 	if err != nil {
 		log.Fatal(err)
@@ -33,14 +33,28 @@ func AddTokenClient(token string) {
 
 	var reply bool
 
-	receive := DB_AdminToken{
+	send := DB_AdminToken{
 		Token:     token,
 		CreatedAt: time.Now().Format(time.RFC1123),
 		ExpireAt:  time.Now().AddDate(0, 3, 0).Format(time.RFC1123),
-		Permanent: true,
+		Permanent: perm,
 		Revoken:   false,
 	}
-	if err := client.Call("FuncInput.AddToken", receive, &reply); err != nil {
+	if err := client.Call("FuncInput.AddToken", send, &reply); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func DeleteTokenClient(token string) {
+	client, err := rpc.Dial("unix", "/tmp/nebulaCA.sock")
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer client.Close()
+
+	var reply bool
+
+	if err := client.Call("FuncInput.DeleteToken", token, &reply); err != nil {
 		log.Fatal(err)
 	}
 }
