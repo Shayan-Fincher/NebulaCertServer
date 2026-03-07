@@ -35,6 +35,22 @@ func (t *FuncInput) DeleteToken(receive *string, reply *bool) (err error) {
 	return nil
 }
 
+func (t *FuncInput) ListHosts(_ Empty, reply *[]DB_WaitingList) (err error) {
+	reply, err = ListWaiting()
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+func (t *FuncInput) SetHosts(receive *DB_WaitingList, reply *bool) (err error) {
+	*reply, err = SetStatusWaiting(receive)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
 func SocketListen() {
 	socketPath := "/tmp/nebulaCA.sock"
 	os.Remove(socketPath)

@@ -58,3 +58,34 @@ func DeleteTokenClient(token string) {
 		log.Fatal(err)
 	}
 }
+
+func ListHostsClient() {
+	client, err := rpc.Dial("unix", "/tmp/nebulaCA.sock")
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer client.Close()
+
+	var reply []DB_WaitingList
+
+	if err := client.Call("FuncInput.ListHosts", Empty{}, &reply); err != nil {
+		log.Fatal(err)
+	}
+	for i, v := range reply {
+		fmt.Printf("%v   %v", i, v)
+	}
+}
+
+func SetHostsStatusClient(id string, status bool) {
+	client, err := rpc.Dial("unix", "/tmp/nebulaCA.sock")
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer client.Close()
+
+	var reply bool
+
+	if err := client.Call("FuncInput.SetHosts", DB_WaitingList{IDHash: id, validity: status}, &reply); err != nil {
+		log.Fatal(err)
+	}
+}

@@ -272,15 +272,7 @@ type DB_WaitingList struct {
 	Name          string
 	IP            string
 	RequestedDate string
-	Accepted      bool
-}
-
-type Waiting interface {
-	CheckStatusWaiting(IDHash string) (result bool, err error)
-	AddWaiting(WaitingList *DB_WaitingList) (result bool, err error)
-	DeleteWaiting(IDHash string) (result bool, err error)
-	SetStatusWaiting(IDHash string) (result bool, err error)
-	ListWaiting() (waitingList DB_WaitingList, err error)
+	validity      bool
 }
 
 func CheckStatusWaiting(IDHash string) (result bool, err error) {
@@ -289,7 +281,7 @@ func CheckStatusWaiting(IDHash string) (result bool, err error) {
 	if err != nil {
 		return false, fmt.Errorf("IDHash not found. please provide the correct value.")
 	}
-	return result_check.Accepted, nil
+	return result_check.validity, nil
 }
 
 func AddWaiting(WaitingList *DB_WaitingList) (result bool, err error) {
@@ -313,14 +305,14 @@ func DeleteWaiting(IDHash string) (result bool, err error) {
 	return true, nil
 }
 
-func SetStatusWaiting(IDHash string, Status bool) (result bool, err error) {
+func SetStatusWaiting(waiting_list *DB_WaitingList) (result bool, err error) {
 
 	ctx := context.Background()
-	status_record, err := gorm.G[*DB_WaitingList](DBConnection).Where("id_hash = ?", IDHash).First(ctx)
+	status_record, err := gorm.G[*DB_WaitingList](DBConnection).Where("id_hash = ?", waiting_list.IDHash).First(ctx)
 	if err != nil {
 		return false, fmt.Errorf("IDHash not found. please provide the correct value.")
 	}
-	status_record.Accepted = Status
+	status_record.validity = waiting_list.validity
 	err = DBConnection.Save(status_record).Error
 	if err != nil {
 		return false, fmt.Errorf("Cannot save the new status to the database.")
