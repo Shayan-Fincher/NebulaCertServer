@@ -1,3 +1,6 @@
+/*
+Copyright © 2026 Shayan Delavarkhan
+*/
 package internal
 
 import (
@@ -25,7 +28,7 @@ type Cert_parameters struct {
 }
 
 func ClientCertInfo(inputRequest []byte) (*cert.TBSCertificate, error) {
-	// unarshal input json and push the data to the nebula cert template
+	// Unmarshal input json and push the data to the nebula cert template
 	var json_unmarshal *cert.TBSCertificate
 	err := json.Unmarshal(inputRequest, &json_unmarshal)
 	if err != nil {

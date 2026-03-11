@@ -1,3 +1,6 @@
+/*
+Copyright © 2026 Shayan Delavarkhan
+*/
 package internal
 
 import (
@@ -43,8 +46,10 @@ type DB_CACert struct {
 }
 
 type DB_Nebula_info struct {
-	ID       int64 `gorm:"primaryKey"`
-	IP_Range string
+	ID           int64 `gorm:"primaryKey"`
+	IP_Range     string
+	CADuration   string
+	HostDuration string
 }
 
 type DB_Hosts struct {
@@ -98,14 +103,14 @@ func Init_database(DB_path string) {
 
 }
 
-func CheckAndAddCA() ([]byte, []byte, error) {
+func CheckAndAddCA(CADuration time.Time) ([]byte, []byte, error) {
 
 	ctx := context.Background()
 	db_ca, err := gorm.G[*DB_CACert](DBConnection).First(ctx)
 	if err != nil {
 		log.Println("No CACert found. Writing a fresh new Cert...")
 		cert_param := Cert_parameters{
-			CA_cert_duration: time.Now().AddDate(2, 0, 0),
+			CA_cert_duration: CADuration,
 			RequestType:      "ca",
 		}
 		cert_template_ca := new(cert.TBSCertificate)

@@ -12,47 +12,12 @@ import (
 	"github.com/spf13/viper"
 )
 
-type Config struct {
-	Client ClientConfig `mapstructure:"client"`
-}
-
-type ClientConfig struct {
-	Enroll EnrollConfig `mapstructure:"enroll"`
-	Token  string       `mapstructure:"token"`
-}
-
-type EnrollConfig struct {
-	ServerAddr string   `mapstructure:"serveraddr"`
-	Groups     []string `mapstructure:"groups"`
-}
-
-var (
-	cfgFile string
-	cfg     Config
-)
-
 // clientCmd represents the client command
 var clientCmd = &cobra.Command{
 	Use:   "client",
 	Short: "Interaction with nebula server",
 	Long:  `This command can send request to a nebula CA server and manage the client's nebula certificate`,
 	PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
-		if cfgFile != "" {
-			viper.SetConfigFile(cfgFile)
-		} else {
-			viper.SetConfigName("config")
-			viper.SetConfigType("yaml")
-			viper.AddConfigPath(".")
-		}
-
-		if err := viper.ReadInConfig(); err != nil {
-			return fmt.Errorf("read config: %w", err)
-		}
-
-		if err := viper.Unmarshal(&cfg); err != nil {
-			return fmt.Errorf("parse config: %w", err)
-		}
-
 		if cfg.Client.Enroll.ServerAddr == "" {
 			return fmt.Errorf("missing required config key: client.enroll.serveraddr")
 		}
@@ -84,7 +49,6 @@ var clientCmd = &cobra.Command{
 
 func init() {
 	rootCmd.AddCommand(clientCmd)
-	clientCmd.PersistentFlags().StringVar(&cfgFile, "config", "", "config file path")
 	clientCmd.Flags().Bool("enroll", false, "To enroll to a mesh network")
 	clientCmd.Flags().Bool("renew", false, "To renew current certificate")
 	_ = viper.BindPFlag(

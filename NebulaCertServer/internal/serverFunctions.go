@@ -1,8 +1,13 @@
+/*
+Copyright © 2026 Shayan Delavarkhan
+*/
 package internal
 
 import (
 	"encoding/json"
 	"net/http"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -31,11 +36,30 @@ type http_post_renew_param struct {
 	Hostcert []byte
 }
 
+// Convert Host and CA duration from string to Time struct
+func TimeConvert(s string) time.Time {
+	number, err := strconv.Atoi(s[:len(s)-1])
+	if err != nil {
+		panic(err)
+	}
+	def := s[len(s)-1:]
+	switch strings.ToLower(def) {
+	case "d":
+		return time.Now().AddDate(0, 0, number)
+	case "m":
+		return time.Now().AddDate(0, number, 0)
+	case "y":
+		return time.Now().AddDate(number, 0, 0)
+	}
+	return time.Now()
+
+}
+
 func HTTPServerFunction(server_functions *Server_functions, nebula_info *DB_Nebula_info) (CACert, HostCert, Hostkey []byte, err error) {
 
 	// Configure path to save database
 
-	CACert, CAkey, err := CheckAndAddCA()
+	CACert, CAkey, err := CheckAndAddCA(TimeConvert(nebula_info.CADuration))
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -89,7 +113,7 @@ func HTTPenrollFunc(nebula_info *DB_Nebula_info) http.HandlerFunc {
 		}
 		server_func := &Server_functions{
 			Request_type:    "enroll",
-			Host_duration:   time.Now().AddDate(0, 2, 0),
+			Host_duration:   TimeConvert(nebula_info.HostDuration),
 			Host_name:       req.Host_name,
 			Groups:          req.Groups,
 			ID_Hash:         req.IDHash,
@@ -137,7 +161,7 @@ func HTTPrenewFunc(nebula_info *DB_Nebula_info) http.HandlerFunc {
 		}
 		server_func := &Server_functions{
 			Request_type:  "renew",
-			Host_duration: time.Now().AddDate(2, 0, 0),
+			Host_duration: TimeConvert(nebula_info.HostDuration),
 			HostCert:      req.Hostcert,
 		}
 		CAcert, Hostcert, Hostkey, err := HTTPServerFunction(server_func, nebula_info)

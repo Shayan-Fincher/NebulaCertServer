@@ -4,12 +4,11 @@ Copyright © 2026 Shayan Delavarkhan
 package cmd
 
 import (
-	"fmt"
 	"net/http"
-	"path"
 
 	"github.com/Shayan-Fincher/NebulaCertServer.git/internal"
 	"github.com/spf13/cobra"
+	"github.com/spf13/viper"
 )
 
 // serverCmd represents the server command
@@ -25,32 +24,28 @@ to quickly create a Cobra application.`,
 	Run: func(cmd *cobra.Command, args []string) {
 		// Create Database and a persistent connection
 
-		db_path, err := cmd.Flags().GetString("path")
-		if err != nil {
-			panic(err)
-		}
+		db_path := viper.GetString("server.nebula.database.full_path")
 
 		// Initialize database
-		internal.Init_database(path.Join(db_path, "nebula.db"))
-
-		// Print CA cert to the console
-
-		CACert, _, _ := internal.CheckAndAddCA()
-		fmt.Printf("Here is the CA...\n%v", string(CACert))
+		internal.Init_database(db_path)
 
 		// Nebula conf -- SHOULD BE REMOVED AND ADD AS CONFIG
 		nebula_config := &internal.DB_Nebula_info{
-			IP_Range: "192.168.200.0/24",
+			IP_Range:     viper.GetString("server.nebula.cert.ip_range"),
+			CADuration:   viper.GetString("server.nebula.cert.ca.duration"),
+			HostDuration: viper.GetString("server.nebula.cert.host.duration"),
 		}
 
 		//RUN Socket
-
 		go internal.SocketListen()
+
 		// Run Http server
 		mux := http.NewServeMux()
 		mux.HandleFunc("POST /enroll", internal.HTTPenrollFunc(nebula_config))
 		mux.HandleFunc("POST /renew", internal.HTTPrenewFunc(nebula_config))
-		http.ListenAndServe(":8080", mux)
+		port := viper.GetString("server.nebula.listen.port")
+		ip := viper.GetString("server.nebula.listen.ip")
+		http.ListenAndServe(ip+":"+port, mux)
 
 	},
 }
@@ -58,16 +53,10 @@ to quickly create a Cobra application.`,
 func init() {
 	rootCmd.AddCommand(serverCmd)
 	serverCmd.AddCommand(manageCmd)
-
-	// Here you will define your flags and configuration settings.
-
-	// Cobra supports Persistent Flags which will work for this command
-	// and all subcommands, e.g.:
-	// serverCmd.PersistentFlags().String("foo", "", "A help for foo")
-
-	// Cobra supports local flags which will only run when this command
-	// is called directly, e.g.:
-	// serverCmd.Flags().BoolP("toggle", "t", false, "Help message for toggle")
 	serverCmd.Flags().String("path", "/etc/nebula/", "The path to save CA cert and private key file")
 	serverCmd.Flags().Int("ca-duration", 2, "Set the CA validity period in years")
+	_ = viper.BindPFlag(
+		"path",
+		rootCmd.PersistentFlags().Lookup("server.nebula.database.full_path"),
+	)
 }

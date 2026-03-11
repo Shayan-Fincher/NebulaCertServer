@@ -1,16 +1,77 @@
 /*
 Copyright © 2026 Shayan Delavarkhan
-
 */
 package cmd
 
 import (
+	"fmt"
 	"os"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/viper"
 )
 
+type Config struct {
+	Client ClientConfig `mapstructure:"client"`
+	Server ServerConfig `mapstructure:"server"`
+}
 
+type ServerConfig struct {
+	Nebula NebulaConfig `mapstructure:"nebula"`
+	Manage ManageConfig `mapstructure:"manage"`
+}
+
+type ManageConfig struct {
+	SocketOptions SocketOptions `mapstructure:"socket"`
+}
+
+type SocketOptions struct {
+	FullPath string `mapstructure:"full_path"`
+}
+
+type NebulaConfig struct {
+	Database DatabaseConfig `mapstructure:"database"`
+	Listen   ListenOptions  `mapstructure:"listen"`
+	Cert     CertOptions    `mapstructure:"cert"`
+	Host     HostOptions    `mapstructure:"host"`
+}
+
+type HostOptions struct {
+	Duration string `mapstructure:"duration"`
+}
+type CertOptions struct {
+	IPRange   string    `mapstructure:"ip_range"`
+	CAOptions CAOptions `mapstructure:"ca"`
+}
+
+type CAOptions struct {
+	Name     string `mapstructure:"name"`
+	Duration string `mapstructure:"duration"`
+}
+
+type ListenOptions struct {
+	Port string `mapstructure:"port"`
+	IP   string `mapstructure:"ip"`
+}
+
+type DatabaseConfig struct {
+	FullPath string `mapstructure:"server"`
+}
+
+type ClientConfig struct {
+	Enroll EnrollConfig `mapstructure:"enroll"`
+	Token  string       `mapstructure:"token"`
+}
+
+type EnrollConfig struct {
+	ServerAddr string   `mapstructure:"serveraddr"`
+	Groups     []string `mapstructure:"groups"`
+}
+
+var (
+	cfgFile string
+	cfg     Config
+)
 
 // rootCmd represents the base command when called without any subcommands
 var rootCmd = &cobra.Command{
@@ -22,13 +83,26 @@ examples and usage of using your application. For example:
 Cobra is a CLI library for Go that empowers applications.
 This application is a tool to generate the needed files
 to quickly create a Cobra application.`,
-	// Uncomment the following line if your bare application
-	// has an action associated with it:
-	// Run: func(cmd *cobra.Command, args []string) { },
+	PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+		if cfgFile != "" {
+			viper.SetConfigFile(cfgFile)
+		} else {
+			viper.SetConfigName("config")
+			viper.SetConfigType("yaml")
+			viper.AddConfigPath(".")
+		}
+
+		if err := viper.ReadInConfig(); err != nil {
+			return fmt.Errorf("read config: %w", err)
+		}
+
+		if err := viper.Unmarshal(&cfg); err != nil {
+			return fmt.Errorf("parse config: %w", err)
+		}
+		return nil
+	},
 }
 
-// Execute adds all child commands to the root command and sets flags appropriately.
-// This is called by main.main(). It only needs to happen once to the rootCmd.
 func Execute() {
 	err := rootCmd.Execute()
 	if err != nil {
@@ -37,15 +111,6 @@ func Execute() {
 }
 
 func init() {
-	// Here you will define your flags and configuration settings.
-	// Cobra supports persistent flags, which, if defined here,
-	// will be global for your application.
-
-	// rootCmd.PersistentFlags().StringVar(&cfgFile, "config", "", "config file (default is $HOME/.NebulaCertServer.git.yaml)")
-
-	// Cobra also supports local flags, which will only run
-	// when this action is called directly.
+	rootCmd.PersistentFlags().StringVar(&cfgFile, "config", "", "config file path")
 	rootCmd.Flags().BoolP("toggle", "t", false, "Help message for toggle")
 }
-
-
