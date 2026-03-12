@@ -1,0 +1,8 @@
+client:
+  token: "R8URioSiIQozuF5EsTKowNwpwKfFRrnU8"
+  cert_location: "/tmp/client_nebula_cert"
+  serveraddr: "http://127.0.0.1:8080"
+  enroll:
+    groups:
+      - shayan1
+      - shayan2

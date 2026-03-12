@@ -29,7 +29,7 @@ to quickly create a Cobra application.`,
 		// Initialize database
 		internal.Init_database(db_path)
 
-		// Nebula conf -- SHOULD BE REMOVED AND ADD AS CONFIG
+		// Nebula conf -- set configs from commandline
 		nebula_config := &internal.DB_Nebula_info{
 			IP_Range:     viper.GetString("server.nebula.cert.ip_range"),
 			CADuration:   viper.GetString("server.nebula.cert.ca.duration"),

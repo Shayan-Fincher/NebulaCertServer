@@ -20,7 +20,28 @@ type Client_info_req struct {
 	Token     string
 }
 
-func ClientEnroll(clientInfo Client_info_req, caServerAddress string) (err error) {
+type CmdClientinput struct {
+	CAServerAddress string
+	CertLocation    string
+}
+
+func (c CmdClientinput) ReadCertFiles() (hostCert []byte, err error) {
+	hostCert, err = os.ReadFile(c.CertLocation + "host.crt")
+	if err != nil {
+		return nil, err
+	}
+	return
+}
+
+func (c CmdClientinput) WriteCertFiles() (err error) {
+	hostCert, err = os.ReadFile(c.CertLocation + "host.crt")
+	if err != nil {
+		return nil, err
+	}
+	return
+}
+
+func ClientEnroll(clientInfo Client_info_req, commandline CmdClientinput) (err error) {
 	machineID, err := os.ReadFile("/etc/machine-id")
 	if err != nil {
 		return err
@@ -38,7 +59,7 @@ func ClientEnroll(clientInfo Client_info_req, caServerAddress string) (err error
 		return err
 	}
 
-	resp, err := http.Post(caServerAddress, "application/json", bytes.NewBuffer(postData))
+	resp, err := http.Post(commandline.CAServerAddress+"/enroll", "application/json", bytes.NewBuffer(postData))
 	if err != nil {
 		return err
 	}

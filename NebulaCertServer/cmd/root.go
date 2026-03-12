@@ -55,17 +55,18 @@ type ListenOptions struct {
 }
 
 type DatabaseConfig struct {
-	FullPath string `mapstructure:"server"`
+	FullPath string `mapstructure:"full_path"`
 }
 
 type ClientConfig struct {
-	Enroll EnrollConfig `mapstructure:"enroll"`
-	Token  string       `mapstructure:"token"`
+	Enroll       EnrollConfig `mapstructure:"enroll"`
+	Token        string       `mapstructure:"token"`
+	ServerAddr   string       `mapstructure:"serveraddr"`
+	CertLocation string       `mapstructure:"cert_location"`
 }
 
 type EnrollConfig struct {
-	ServerAddr string   `mapstructure:"serveraddr"`
-	Groups     []string `mapstructure:"groups"`
+	Groups []string `mapstructure:"groups"`
 }
 
 var (

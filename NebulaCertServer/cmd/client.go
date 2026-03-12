@@ -17,27 +17,29 @@ var clientCmd = &cobra.Command{
 	Use:   "client",
 	Short: "Interaction with nebula server",
 	Long:  `This command can send request to a nebula CA server and manage the client's nebula certificate`,
-	PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
-		if cfg.Client.Enroll.ServerAddr == "" {
+	RunE: func(cmd *cobra.Command, args []string) error {
+		if cfg.Client.ServerAddr == "" {
 			return fmt.Errorf("missing required config key: client.enroll.serveraddr")
 		}
 
 		if len(cfg.Client.Enroll.Groups) == 0 {
 			return fmt.Errorf("missing required config key: client.enroll.groups")
 		}
+
 		if !viper.IsSet("client.token") {
 			return fmt.Errorf("missing required config key: client.token")
 		}
 
-		return nil
-	},
-
-	RunE: func(cmd *cobra.Command, args []string) error {
 		if cmd.Flags().Changed("enroll") {
-			err := internal.ClientEnroll(internal.Client_info_req{
+			clientInfo := internal.Client_info_req{
 				Token:  viper.GetString("client.token"),
 				Groups: viper.GetStringSlice("client.enroll.groups"),
-			}, viper.GetString("client.enroll.serveraddr"))
+			}
+			cmdOptions := internal.CmdClientinput{
+				CAServerAddress: viper.GetString("client.serveraddr"),
+				CertLocation:    viper.GetString("client.cert_location"),
+			}
+			err := internal.ClientEnroll(clientInfo, cmdOptions)
 
 			if err != nil {
 				log.Fatalf("Cannot send the request: %v", err)
