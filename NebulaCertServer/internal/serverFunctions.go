@@ -36,7 +36,7 @@ type http_post_renew_param struct {
 	Hostcert []byte
 }
 
-// Convert Host and CA duration from string to Time struct
+// Convert Host and CA duration from string to Time struct. Can be d => day, m => month, y => year, h => hour, M => minutes
 func TimeConvert(s string) time.Time {
 	number, err := strconv.Atoi(s[:len(s)-1])
 	if err != nil {
@@ -50,6 +50,10 @@ func TimeConvert(s string) time.Time {
 		return time.Now().AddDate(0, number, 0)
 	case "y":
 		return time.Now().AddDate(number, 0, 0)
+	case "h":
+		return time.Now().Add(time.Duration(number) * time.Hour)
+	case "M":
+		return time.Now().Add(time.Duration(number) * time.Minute)
 	}
 	return time.Now()
 

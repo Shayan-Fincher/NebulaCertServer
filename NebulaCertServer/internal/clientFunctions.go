@@ -11,6 +11,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path/filepath"
 )
 
 type Client_info_req struct {
@@ -25,18 +26,30 @@ type CmdClientinput struct {
 	CertLocation    string
 }
 
+type CertBundle struct {
+	CAcert   string `json:"CAcert"`
+	Hostcert string `json:"Hostcert"`
+	Hostkey  string `json:"Hostkey"`
+}
+
 func (c CmdClientinput) ReadCertFiles() (hostCert []byte, err error) {
-	hostCert, err = os.ReadFile(c.CertLocation + "host.crt")
+	path := filepath.Join(c.CertLocation, "host.crt")
+	hostCert, err = os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
 	return
 }
 
-func (c CmdClientinput) WriteCertFiles() (err error) {
-	hostCert, err = os.ReadFile(c.CertLocation + "host.crt")
+func (c CmdClientinput) WriteCertFiles(filename string, data []byte) (err error) {
+	path := filepath.Join(c.CertLocation, filename)
+	err = os.MkdirAll(c.CertLocation, 0750)
 	if err != nil {
-		return nil, err
+		return err
+	}
+	err = os.WriteFile(path, data, 0640)
+	if err != nil {
+		return err
 	}
 	return
 }
@@ -76,6 +89,27 @@ func ClientEnroll(clientInfo Client_info_req, commandline CmdClientinput) (err e
 		log.Fatalf("unexpected status code: %d\nMessage: %v", resp.StatusCode, string(body))
 	}
 
-	fmt.Println("Response Body:", string(body))
+	var certData CertBundle
+
+	err = json.Unmarshal(body, &certData)
+	if err != nil {
+		return err
+	}
+
+	//Write files
+	err = commandline.WriteCertFiles("ca.crt", []byte(certData.CAcert))
+	if err != nil {
+		return err
+	}
+	commandline.WriteCertFiles("host.crt", []byte(certData.Hostcert))
+	if err != nil {
+		return err
+	}
+	commandline.WriteCertFiles("host.key", []byte(certData.Hostkey))
+	if err != nil {
+		return err
+	}
+
+	fmt.Printf("Cert files have been written to %v", commandline.CertLocation)
 	return nil
 }
