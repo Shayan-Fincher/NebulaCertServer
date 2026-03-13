@@ -4,6 +4,7 @@ Copyright © 2026 Shayan Delavarkhan
 package internal
 
 import (
+	"crypto/ecdh"
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
@@ -28,93 +29,79 @@ type Cert_parameters struct {
 }
 
 func ClientCertInfo(inputRequest []byte) (*cert.TBSCertificate, error) {
-	// Unmarshal input json and push the data to the nebula cert template
-	var json_unmarshal *cert.TBSCertificate
-	err := json.Unmarshal(inputRequest, &json_unmarshal)
-	if err != nil {
-		panic(err)
+	var req cert.TBSCertificate
+	if err := json.Unmarshal(inputRequest, &req); err != nil {
+		return nil, fmt.Errorf("unmarshal input request: %w", err)
 	}
-	return json_unmarshal, nil
+	return &req, nil
 }
 
 func GenerateCert(c *Cert_parameters) (certBytes []byte, privBytes []byte, err error) {
-
-	publickey, privatekey, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		panic(err)
+	if c == nil {
+		return nil, nil, fmt.Errorf("nil certificate parameters")
 	}
+
 	var signedCert cert.Certificate
-	var TBS cert.TBSCertificate
+	var tbs cert.TBSCertificate
+
 	switch strings.ToLower(c.RequestType) {
 	case "ca":
-		if len(c.CAcert) == 0 && len(c.CAkey) == 0 {
-			TBS = cert.TBSCertificate{
-				Version:   cert.Version2,
-				Name:      "Nebula CA",
-				IsCA:      true,
-				PublicKey: publickey,
-				NotBefore: time.Now(),
-				NotAfter:  c.CA_cert_duration,
-				Curve:     cert.Curve_CURVE25519,
-			}
-			signedCert, err = TBS.Sign(nil, cert.Curve_CURVE25519, privatekey)
-			if err != nil {
-				panic(err)
-			}
-		}
-	case "renew":
-		CACertUnmarshal, _, err := cert.UnmarshalCertificateFromPEM(c.CAcert)
-		if err != nil {
-			println("Cannot unmarshal CA certificate")
-			panic(err)
-		}
-		CAKeyUnmarshal, _, _, err := cert.UnmarshalSigningPrivateKeyFromPEM(c.CAkey)
-		if err != nil {
-			println("Cannot unmarshal CA key")
-			panic(err)
-		}
-		HostCertUnmarshal, _, err := cert.UnmarshalCertificateFromPEM(c.HostCert)
-		if err != nil {
-			println("Cannot unmarshal Host certificate")
-			panic(err)
-		}
-		// Check if certificate is valid
-		if check_tamper := HostCertUnmarshal.CheckSignature(CACertUnmarshal.PublicKey()); !check_tamper {
-			println("Cert has been modified. please provide correct certificate")
-			return nil, nil, err
+		if len(c.CAcert) != 0 || len(c.CAkey) != 0 {
+			return nil, nil, fmt.Errorf("CA cert/key already provided for ca request")
 		}
 
-		TBS = cert.TBSCertificate{
-			Version:   HostCertUnmarshal.Version(),
-			IsCA:      false,
-			PublicKey: publickey,
-			Name:      HostCertUnmarshal.Name(),
-			Curve:     cert.Curve_CURVE25519,
-			Groups:    HostCertUnmarshal.Groups(),
+		pub, priv, err := ed25519.GenerateKey(rand.Reader)
+		if err != nil {
+			return nil, nil, fmt.Errorf("generate CA signing key: %w", err)
+		}
+
+		tbs = cert.TBSCertificate{
+			Version:   cert.Version2,
+			Name:      "Nebula CA",
+			IsCA:      true,
+			PublicKey: pub,
 			NotBefore: time.Now(),
-			NotAfter:  c.Host_cert_duration,
-			Networks:  HostCertUnmarshal.Networks(),
+			NotAfter:  c.CA_cert_duration,
+			Curve:     cert.Curve_CURVE25519,
 		}
 
-		signedCert, err = TBS.Sign(CACertUnmarshal, cert.Curve_CURVE25519, CAKeyUnmarshal)
+		signedCert, err = tbs.Sign(nil, cert.Curve_CURVE25519, priv)
 		if err != nil {
-			panic(err)
+			return nil, nil, fmt.Errorf("sign CA certificate: %w", err)
 		}
+
+		certBytes, err = signedCert.MarshalPEM()
+		if err != nil {
+			return nil, nil, fmt.Errorf("marshal CA certificate PEM: %w", err)
+		}
+
+		privBytes = cert.MarshalSigningPrivateKeyToPEM(cert.Curve_CURVE25519, priv)
+		if len(privBytes) == 0 {
+			return nil, nil, fmt.Errorf("marshal CA private key PEM failed")
+		}
+
+		return certBytes, privBytes, nil
+
 	case "enroll":
-		CACertUnmarshal, _, err := cert.UnmarshalCertificateFromPEM(c.CAcert)
+		caCert, _, err := cert.UnmarshalCertificateFromPEM(c.CAcert)
 		if err != nil {
-			println("Cannot unmarshal Host certificate")
-			panic(err)
+			return nil, nil, fmt.Errorf("cannot unmarshal CA certificate: %w", err)
 		}
-		CAKeyUnmarshal, _, _, err := cert.UnmarshalSigningPrivateKeyFromPEM(c.CAkey)
+
+		caKey, _, _, err := cert.UnmarshalSigningPrivateKeyFromPEM(c.CAkey)
 		if err != nil {
-			println("Cannot unmarshal CA key")
-			panic(err)
+			return nil, nil, fmt.Errorf("cannot unmarshal CA key: %w", err)
 		}
-		TBS = cert.TBSCertificate{
+
+		hostPub, hostPriv, err := generateX25519Keypair()
+		if err != nil {
+			return nil, nil, fmt.Errorf("generate host keypair: %w", err)
+		}
+
+		tbs = cert.TBSCertificate{
 			Version:   cert.Version2,
 			IsCA:      false,
-			PublicKey: publickey,
+			PublicKey: hostPub,
 			Name:      c.Host_name,
 			Curve:     cert.Curve_CURVE25519,
 			Groups:    c.Groups,
@@ -122,19 +109,90 @@ func GenerateCert(c *Cert_parameters) (certBytes []byte, privBytes []byte, err e
 			NotAfter:  c.Host_cert_duration,
 			Networks:  c.Network,
 		}
-		signedCert, err = TBS.Sign(CACertUnmarshal, cert.Curve_CURVE25519, CAKeyUnmarshal)
+
+		signedCert, err = tbs.Sign(caCert, cert.Curve_CURVE25519, caKey)
 		if err != nil {
-			return nil, nil, fmt.Errorf("error signing certificate: %w", err) // Proper error return
+			return nil, nil, fmt.Errorf("sign host certificate: %w", err)
 		}
-	}
 
-	// 2. Marshal and Save to Files
-	// Marshal the Certificate to PEM format
-	certBytes, err = signedCert.MarshalPEM()
+		certBytes, err = signedCert.MarshalPEM()
+		if err != nil {
+			return nil, nil, fmt.Errorf("marshal host certificate PEM: %w", err)
+		}
+
+		privBytes = cert.MarshalPrivateKeyToPEM(cert.Curve_CURVE25519, hostPriv)
+		if len(privBytes) == 0 {
+			return nil, nil, fmt.Errorf("marshal host private key PEM failed")
+		}
+
+		return certBytes, privBytes, nil
+
+	case "renew":
+		caCert, _, err := cert.UnmarshalCertificateFromPEM(c.CAcert)
+		if err != nil {
+			return nil, nil, fmt.Errorf("cannot unmarshal CA certificate: %w", err)
+		}
+
+		caKey, _, _, err := cert.UnmarshalSigningPrivateKeyFromPEM(c.CAkey)
+		if err != nil {
+			return nil, nil, fmt.Errorf("cannot unmarshal CA key: %w", err)
+		}
+
+		hostCert, _, err := cert.UnmarshalCertificateFromPEM(c.HostCert)
+		if err != nil {
+			return nil, nil, fmt.Errorf("cannot unmarshal host certificate: %w", err)
+		}
+
+		if ok := hostCert.CheckSignature(caCert.PublicKey()); !ok {
+			return nil, nil, fmt.Errorf("host certificate signature validation failed")
+		}
+
+		hostPub, hostPriv, err := generateX25519Keypair()
+		if err != nil {
+			return nil, nil, fmt.Errorf("generate renewed host keypair: %w", err)
+		}
+
+		tbs = cert.TBSCertificate{
+			Version:   hostCert.Version(),
+			IsCA:      false,
+			PublicKey: hostPub,
+			Name:      hostCert.Name(),
+			Curve:     cert.Curve_CURVE25519,
+			Groups:    hostCert.Groups(),
+			NotBefore: time.Now(),
+			NotAfter:  c.Host_cert_duration,
+			Networks:  hostCert.Networks(),
+		}
+
+		signedCert, err = tbs.Sign(caCert, cert.Curve_CURVE25519, caKey)
+		if err != nil {
+			return nil, nil, fmt.Errorf("sign renewed certificate: %w", err)
+		}
+
+		certBytes, err = signedCert.MarshalPEM()
+		if err != nil {
+			return nil, nil, fmt.Errorf("marshal renewed certificate PEM: %w", err)
+		}
+
+		privBytes = cert.MarshalPrivateKeyToPEM(cert.Curve_CURVE25519, hostPriv)
+		if len(privBytes) == 0 {
+			return nil, nil, fmt.Errorf("marshal renewed host private key PEM failed")
+		}
+
+		return certBytes, privBytes, nil
+
+	default:
+		return nil, nil, fmt.Errorf("unsupported request type: %s", c.RequestType)
+	}
+}
+
+func generateX25519Keypair() (pub []byte, priv []byte, err error) {
+	curve := ecdh.X25519()
+
+	privateKey, err := curve.GenerateKey(rand.Reader)
 	if err != nil {
-		panic(err)
+		return nil, nil, err
 	}
-	privBytes = cert.MarshalSigningPrivateKeyToPEM(cert.Curve_CURVE25519, privatekey)
 
-	return
+	return privateKey.PublicKey().Bytes(), privateKey.Bytes(), nil
 }
