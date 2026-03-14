@@ -137,30 +137,52 @@ func CheckAndAddCA(CADuration time.Time) ([]byte, []byte, error) {
 func CheckAndAddHost(CertParameter *Cert_parameters, host_info *DB_Hosts, nebula_config *DB_Nebula_info) ([]byte, []byte, error) {
 
 	ctx := context.Background()
-	db_hosts, err := gorm.G[*DB_Hosts](DBConnection).Where("id_hash = ?", host_info.IDHash).First(ctx)
-	if err != nil {
+	switch {
+	case CertParameter.RequestType == "enroll":
 
-		free_ip, err := CheckAndAddIP(nebula_config)
+		db_hosts, err := gorm.G[*DB_Hosts](DBConnection).Where("id_hash = ?", host_info.IDHash).First(ctx)
 		if err != nil {
-			panic(err)
-		}
-		CertParameter.Network = []netip.Prefix{
-			free_ip,
-		}
 
+			free_ip, err := CheckAndAddIP(nebula_config)
+			if err != nil {
+				panic(err)
+			}
+			CertParameter.Network = []netip.Prefix{
+				free_ip,
+			}
+
+			Hostcert, Hostkey, err := GenerateCert(CertParameter)
+			if err != nil {
+				return nil, nil, errors.New("Cannot generate cert...")
+			}
+			internal_host_info := host_info
+			host_info.JoinDate = time.Now().Format(time.RFC1123)
+			host_info.NebulaIP = free_ip.Addr().String()
+
+			gorm.G[*DB_Hosts](DBConnection).Create(ctx, &internal_host_info)
+			return Hostcert, Hostkey, nil
+		} else {
+
+			return nil, nil, fmt.Errorf("The %v is exists. Please contact administrator", db_hosts.Name)
+		}
+	case CertParameter.RequestType == "renew":
+		_, err := gorm.G[*DB_Hosts](DBConnection).Where("id_hash = ?", host_info.IDHash).First(ctx)
+		if err != nil {
+			return nil, nil, err
+		}
 		Hostcert, Hostkey, err := GenerateCert(CertParameter)
 		if err != nil {
-			return nil, nil, errors.New("Cannot generate cert...")
+			return nil, nil, err
 		}
-		internal_host_info := host_info
-		host_info.JoinDate = time.Now().Format(time.RFC1123)
-		host_info.NebulaIP = free_ip.Addr().String()
-
-		gorm.G[*DB_Hosts](DBConnection).Create(ctx, &internal_host_info)
+		host_info.LastRenewDate = time.Now().Format(time.RFC1123)
+		_, err = gorm.G[DB_Hosts](DBConnection).Where("id_hash = ?", host_info.IDHash).Updates(
+			ctx, DB_Hosts{LastRenewDate: time.Now().Format(time.RFC1123), ExpireDate: host_info.ExpireDate, JoinPubIP: host_info.JoinPubIP})
+		if err != nil {
+			return nil, nil, err
+		}
 		return Hostcert, Hostkey, nil
-	} else {
-
-		return nil, nil, fmt.Errorf("The %v is exists. Please contact administrator", db_hosts.Name)
+	default:
+		return nil, nil, errors.New("Cannot generate cert. Please contact administrator")
 	}
 
 }

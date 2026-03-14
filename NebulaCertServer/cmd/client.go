@@ -29,18 +29,22 @@ var clientCmd = &cobra.Command{
 		if !viper.IsSet("client.token") {
 			return fmt.Errorf("missing required config key: client.token")
 		}
-
+		clientInfo := internal.Client_info_req{
+			Token:  viper.GetString("client.token"),
+			Groups: viper.GetStringSlice("client.enroll.groups"),
+		}
+		cmdOptions := internal.CmdClientinput{
+			CAServerAddress: viper.GetString("client.serveraddr"),
+			CertLocation:    viper.GetString("client.cert_location"),
+		}
 		if cmd.Flags().Changed("enroll") {
-			clientInfo := internal.Client_info_req{
-				Token:  viper.GetString("client.token"),
-				Groups: viper.GetStringSlice("client.enroll.groups"),
-			}
-			cmdOptions := internal.CmdClientinput{
-				CAServerAddress: viper.GetString("client.serveraddr"),
-				CertLocation:    viper.GetString("client.cert_location"),
-			}
 			err := internal.ClientEnroll(clientInfo, cmdOptions)
-
+			if err != nil {
+				log.Fatalf("Cannot send the request: %v", err)
+			}
+		}
+		if cmd.Flags().Changed("renew") {
+			err := internal.ClientRenew(clientInfo, cmdOptions)
 			if err != nil {
 				log.Fatalf("Cannot send the request: %v", err)
 			}

@@ -5,6 +5,7 @@ package internal
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -24,16 +25,10 @@ type Server_functions struct {
 	HostCert        []byte
 }
 
-type http_post_enroll_param struct {
-	Host_name string
-	Groups    []string
-	API_key   string
-	IDHash    string
-}
-
-type http_post_renew_param struct {
-	API_key  string
-	Hostcert []byte
+type successfull_response struct {
+	CAcert   string
+	Hostcert string
+	Hostkey  string
 }
 
 // Convert Host and CA duration from string to Time struct. Can be d => day, m => month, y => year, h => hour, M => minutes
@@ -86,8 +81,6 @@ func HTTPServerFunction(server_functions *Server_functions, nebula_info *DB_Nebu
 		JoinPubIP:     server_functions.PublicIP,
 	}
 
-	nebula_info.IP_Range = server_functions.Nebula_ip_range
-
 	HostCert, Hostkey, err = CheckAndAddHost(cert_param, db_hosts, nebula_info)
 	if err != nil {
 		return
@@ -103,11 +96,11 @@ func HTTPenrollFunc(nebula_info *DB_Nebula_info) http.HandlerFunc {
 		}
 		defer r.Body.Close()
 
-		var req http_post_enroll_param
-		type successfull_response struct {
-			CAcert   string
-			Hostcert string
-			Hostkey  string
+		var req struct {
+			Host_name string
+			Groups    []string
+			API_key   string
+			IDHash    string
 		}
 
 		err := json.NewDecoder(r.Body).Decode(&req)
@@ -151,14 +144,18 @@ func HTTPrenewFunc(nebula_info *DB_Nebula_info) http.HandlerFunc {
 		}
 		defer r.Body.Close()
 
-		var req http_post_renew_param
-		type successfull_response struct {
-			CAcert   string
-			Hostcert string
-			Hostkey  string
+		var req struct {
+			API_key  string
+			Hostcert []byte
+			IDHash   string
 		}
 
-		err := json.NewDecoder(r.Body).Decode(&req)
+		response, err := io.ReadAll(r.Body)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		err = json.Unmarshal(response, &req)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
@@ -167,6 +164,8 @@ func HTTPrenewFunc(nebula_info *DB_Nebula_info) http.HandlerFunc {
 			Request_type:  "renew",
 			Host_duration: TimeConvert(nebula_info.HostDuration),
 			HostCert:      req.Hostcert,
+			ID_Hash:       req.IDHash,
+			PublicIP:      r.RemoteAddr,
 		}
 		CAcert, Hostcert, Hostkey, err := HTTPServerFunction(server_func, nebula_info)
 		if err != nil {
