@@ -10,7 +10,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/Shayan-Fincher/NebulaCertServer.git/internal"
+	"github.com/Shayan-Fincher/NebulaCertServer/internal"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 )
@@ -32,7 +32,7 @@ func randASCII32() string {
 var manageCmd = &cobra.Command{
 	Use:   "manage",
 	Short: "An interface to manage clients",
-	Long:  "This interface can manage both Waiting and Joined clients.",
+	Long:  "This interface manages waiting, joined, and existing hosts.",
 	PreRunE: func(cmd *cobra.Command, args []string) error {
 		return viper.BindPFlags(cmd.Flags())
 	},
@@ -41,8 +41,8 @@ var manageCmd = &cobra.Command{
 		genToken := viper.GetBool("generate-token")
 		addToken := viper.GetString("add-token")
 		delToken := viper.GetString("delete-token")
-		listHosts := viper.GetBool("list-hosts")
-		setHosts := viper.GetString("set-hosts")
+		listHosts := viper.GetBool("list-pending-hosts")
+		setHosts := viper.GetString("set-pending-hosts")
 
 		switch {
 		case listTokens:
@@ -91,6 +91,6 @@ func init() {
 	manageCmd.Flags().Bool("generate-token", false, "Generate a short-lived token")
 	manageCmd.Flags().String("add-token", "", "Add a custom token to the nebula database. Must be between 32 and 42 characters")
 	manageCmd.Flags().String("delete-token", "", "Delete thr given token from database")
-	manageCmd.Flags().Bool("list-hosts", false, "List the pending requests for joining to the mesh")
-	manageCmd.Flags().String("set-hosts", "", "Will accept or deny a join request. The scheme should be 'id:true' or 'id:false'")
+	manageCmd.Flags().Bool("list-pending-hosts", false, "List the pending requests for joining to the mesh")
+	manageCmd.Flags().String("set-pending-hosts", "", "Will accept or deny a join request. The scheme should be 'id:true' or 'id:false'")
 }

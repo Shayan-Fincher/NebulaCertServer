@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"log"
 
-	"github.com/Shayan-Fincher/NebulaCertServer.git/internal"
+	"github.com/Shayan-Fincher/NebulaCertServer/internal"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 )

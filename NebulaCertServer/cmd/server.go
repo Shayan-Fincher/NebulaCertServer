@@ -6,7 +6,7 @@ package cmd
 import (
 	"net/http"
 
-	"github.com/Shayan-Fincher/NebulaCertServer.git/internal"
+	"github.com/Shayan-Fincher/NebulaCertServer/internal"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 )
@@ -14,13 +14,11 @@ import (
 // serverCmd represents the server command
 var serverCmd = &cobra.Command{
 	Use:   "server",
-	Short: "A brief description of your command",
-	Long: `A longer description that spans multiple lines and likely contains examples
-and usage of using your command. For example:
-
-Cobra is a CLI library for Go that empowers applications.
-This application is a tool to generate the needed files
-to quickly create a Cobra application.`,
+	Short: "A server function that handles certificate requests and returns certificates.",
+	Long: `A server-side function that receives certificate requests,
+processes and validates the incoming data, and returns the appropriate certificate response to the client.
+In practice, this function handles the request-response cycle by accepting the client’s request, performing the required certificate logic,
+and sending the generated certificates or an error response back to the requester.`,
 	Run: func(cmd *cobra.Command, args []string) {
 		// Create Database and a persistent connection
 
