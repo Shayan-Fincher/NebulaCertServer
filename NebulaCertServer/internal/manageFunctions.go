@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"net/rpc"
+	"strconv"
 	"time"
 )
 
@@ -27,25 +28,27 @@ func ListTokenClient() {
 	}
 }
 
-func AddTokenClient(token string, perm bool) {
+func AddTokenClient(token string, perm bool, IsAccepted bool) {
 	client, err := rpc.Dial("unix", "/tmp/nebulaCA.sock")
 	if err != nil {
 		log.Fatal(err)
 	}
 	defer client.Close()
 
-	var reply bool
+	var reply string
 
 	send := DB_AdminToken{
-		Token:     token,
-		CreatedAt: time.Now().Format(time.RFC1123),
-		ExpireAt:  time.Now().AddDate(0, 3, 0).Format(time.RFC1123),
-		Permanent: perm,
-		Revoken:   false,
+		Token:      token,
+		CreatedAt:  time.Now().Format(time.RFC1123),
+		ExpireAt:   time.Now().AddDate(0, 3, 0).Format(time.RFC1123),
+		Permanent:  perm,
+		Enable:     true,
+		IsAccepted: IsAccepted,
 	}
 	if err := client.Call("FuncInput.AddToken", send, &reply); err != nil {
 		log.Fatal(err)
 	}
+	fmt.Printf("Token created: %v", reply)
 }
 
 func DeleteTokenClient(token string) {
@@ -62,24 +65,7 @@ func DeleteTokenClient(token string) {
 	}
 }
 
-func ListHostsClient() {
-	client, err := rpc.Dial("unix", "/tmp/nebulaCA.sock")
-	if err != nil {
-		log.Fatal(err)
-	}
-	defer client.Close()
-
-	var reply []DB_WaitingList
-
-	if err := client.Call("FuncInput.ListHosts", Empty{}, &reply); err != nil {
-		log.Fatal(err)
-	}
-	for i, v := range reply {
-		fmt.Printf("%v   %v", i, v)
-	}
-}
-
-func SetHostsStatusClient(id string, status bool) {
+func SetTokenClient(id string, status bool) {
 	client, err := rpc.Dial("unix", "/tmp/nebulaCA.sock")
 	if err != nil {
 		log.Fatal(err)
@@ -88,7 +74,11 @@ func SetHostsStatusClient(id string, status bool) {
 
 	var reply bool
 
-	if err := client.Call("FuncInput.SetHosts", DB_WaitingList{IDHash: id, validity: status}, &reply); err != nil {
+	send := map[string]string{
+		"IDHash": id,
+		"status": strconv.FormatBool(status),
+	}
+	if err := client.Call("FuncInput.SetToken", send, &reply); err != nil {
 		log.Fatal(err)
 	}
 }

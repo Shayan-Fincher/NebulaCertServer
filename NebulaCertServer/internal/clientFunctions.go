@@ -15,10 +15,11 @@ import (
 )
 
 type Client_info_req struct {
-	Host_name string
-	IDHash    string
-	Groups    []string
-	Token     string
+	Host_name string   `json:"host_name"`
+	IDHash    string   `json:"idhash"`
+	Groups    []string `json:"groups"`
+	APIKey    string   `json:"api_key"`
+	Hostcert  []byte   `json:"hostcert"`
 }
 
 type CmdClientinput struct {
@@ -131,18 +132,10 @@ func ClientRenew(clientInfo Client_info_req, commandline CmdClientinput) (err er
 	if err != nil {
 		return err
 	}
+	clientInfo.IDHash = string(machineID)
+	clientInfo.Hostcert = hostCert
 
-	requestJson := struct {
-		Hostcert []byte `json:"hostcert"`
-		APIKey   string `json:"apikey"`
-		IDHash   string `json:"idhash"`
-	}{
-		Hostcert: hostCert,
-		APIKey:   clientInfo.Token,
-		IDHash:   string(machineID),
-	}
-
-	cert, err := json.Marshal(requestJson)
+	cert, err := json.Marshal(clientInfo)
 	if err != nil {
 		return err
 	}

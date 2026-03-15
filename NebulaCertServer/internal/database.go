@@ -83,7 +83,6 @@ func Init_database(DB_path string) {
 	tables := []any{
 		DB_Hosts{},
 		DB_RelayInfo{},
-		DB_WaitingList{},
 		DB_AdminToken{},
 		DB_CACert{},
 		DB_Nebula_info{},
@@ -236,11 +235,12 @@ func CheckAndAddIP(nebula_config *DB_Nebula_info) (netip.Prefix, error) {
 }
 
 type DB_AdminToken struct {
-	Token     string `gorm:"primaryKey"`
-	CreatedAt string
-	ExpireAt  string
-	Permanent bool
-	Revoken   bool
+	Token      string `gorm:"primaryKey"`
+	CreatedAt  string
+	ExpireAt   string
+	Permanent  bool
+	Enable     bool
+	IsAccepted bool
 }
 
 type Token interface {
@@ -249,39 +249,43 @@ type Token interface {
 	DeleteToken(Token string) (result bool, err error)
 }
 
-func CheckToken(Token string) (result bool, err error) {
+func CheckToken(Token string) (err error) {
 
 	ctx := context.Background()
 	result_token, err := gorm.G[*DB_AdminToken](DBConnection).Where("token = ?", Token).First(ctx)
 	if err != nil {
-		return false, fmt.Errorf("Token not found. please provide the correct token.")
+		return fmt.Errorf("Token not found. Please enter a valid token.")
 	}
-	token_date, err := time.Parse(time.RFC1123, result_token.ExpireAt)
+	token_exp_date, err := time.Parse(time.RFC1123, result_token.ExpireAt)
 	if err != nil {
-		return false, fmt.Errorf("Cannot parse token date.")
+		return fmt.Errorf("Cannot parse token date.")
 	}
-	if result_token.Revoken {
+	if result_token.IsAccepted {
 		if result_token.Permanent {
-			return true, nil
-		} else if token_date.After(time.Now()) {
-			return true, nil
+			return nil
+		} else if token_exp_date.After(time.Now()) {
+			if result_token.Enable {
+				return nil
+			} else {
+				return fmt.Errorf("Token is disabled. Please generate a new token.")
+			}
 		} else {
-			return false, fmt.Errorf("Token is expired. Please generate a new token.")
+			return fmt.Errorf("Token is expired. Please contact administrator.")
 		}
 
 	} else {
-		return false, fmt.Errorf("Token is revoken. Please create a new token.")
+		return fmt.Errorf("Token is in pending state. Please contact administrator.")
 	}
 }
 
-func AddToken(Token_data *DB_AdminToken) (result bool, err error) {
+func AddToken(Token_data *DB_AdminToken) (inserted_token string, err error) {
 	ctx := context.Background()
 
 	err = gorm.G[DB_AdminToken](DBConnection).Create(ctx, Token_data)
 	if err != nil {
-		return false, fmt.Errorf("Cannot create token. Already exists.")
+		return "", fmt.Errorf("Cannot create token. Already exists.")
 	}
-	return true, nil
+	return Token_data.Token, nil
 }
 
 func DeleteToken(Token string) (result bool, err error) {
@@ -294,65 +298,12 @@ func DeleteToken(Token string) (result bool, err error) {
 	return true, nil
 }
 
-type DB_WaitingList struct {
-	IDHash        string `gorm:"primaryKey"`
-	Name          string
-	IP            string
-	RequestedDate string
-	validity      bool
-}
-
-func CheckStatusWaiting(IDHash string) (result bool, err error) {
+func SetToken(Token string, status bool) (result bool, err error) {
 	ctx := context.Background()
-	result_check, err := gorm.G[*DB_WaitingList](DBConnection).Where("id_hash = ?", IDHash).First(ctx)
-	if err != nil {
-		return false, fmt.Errorf("IDHash not found. please provide the correct value.")
-	}
-	return result_check.validity, nil
-}
 
-func AddWaiting(WaitingList *DB_WaitingList) (result bool, err error) {
-
-	ctx := context.Background()
-	err = gorm.G[DB_WaitingList](DBConnection).Create(ctx, WaitingList)
+	_, err = gorm.G[DB_AdminToken](DBConnection).Where("token = ?", Token).Update(ctx, "IsAccepted", status)
 	if err != nil {
-		return false, fmt.Errorf("An unexpected error has occurred during the record add.")
+		return false, fmt.Errorf("Cannot set status to the token.")
 	}
 	return true, nil
-
-}
-
-func DeleteWaiting(IDHash string) (result bool, err error) {
-
-	ctx := context.Background()
-	_, err = gorm.G[DB_WaitingList](DBConnection).Where("id_hash = ?", IDHash).Delete(ctx)
-	if err != nil {
-		return false, fmt.Errorf("An unexpected error has occurred during the record removal.")
-	}
-	return true, nil
-}
-
-func SetStatusWaiting(waiting_list *DB_WaitingList) (result bool, err error) {
-
-	ctx := context.Background()
-	status_record, err := gorm.G[*DB_WaitingList](DBConnection).Where("id_hash = ?", waiting_list.IDHash).First(ctx)
-	if err != nil {
-		return false, fmt.Errorf("IDHash not found. please provide the correct value.")
-	}
-	status_record.validity = waiting_list.validity
-	err = DBConnection.Save(status_record).Error
-	if err != nil {
-		return false, fmt.Errorf("Cannot save the new status to the database.")
-	}
-	return true, nil
-}
-
-func ListWaiting() (waitingList *[]DB_WaitingList, err error) {
-	waiting_list := &[]DB_WaitingList{}
-	err = DBConnection.Find(waiting_list).Error
-	if err != nil {
-		return nil, fmt.Errorf("No waiting list found. please send a join request from the client.")
-	}
-	return waitingList, nil
-
 }

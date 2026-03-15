@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/rpc"
 	"os"
+	"strconv"
 )
 
 type FuncInput struct{}
@@ -22,7 +23,7 @@ func (t *FuncInput) ListTokens(_ Empty, reply *[]DB_AdminToken) (err error) {
 	return nil
 }
 
-func (t *FuncInput) AddToken(receive *DB_AdminToken, reply *bool) (err error) {
+func (t *FuncInput) AddToken(receive *DB_AdminToken, reply *string) (err error) {
 	*reply, err = AddToken(receive)
 	if err != nil {
 		return err
@@ -38,16 +39,21 @@ func (t *FuncInput) DeleteToken(receive *string, reply *bool) (err error) {
 	return nil
 }
 
-func (t *FuncInput) ListHosts(_ Empty, reply *[]DB_WaitingList) (err error) {
-	reply, err = ListWaiting()
-	if err != nil {
-		return err
+func (t *FuncInput) SetToken(receive *map[string]string, reply *bool) (err error) {
+	var idHash string
+	var setStatus bool
+	for k, v := range *receive {
+		switch k {
+		case "IDHash":
+			idHash = v
+		case "status":
+			setStatus, err = strconv.ParseBool(v)
+			if err != nil {
+				return err
+			}
+		}
 	}
-	return nil
-}
-
-func (t *FuncInput) SetHosts(receive *DB_WaitingList, reply *bool) (err error) {
-	*reply, err = SetStatusWaiting(receive)
+	*reply, err = SetToken(idHash, setStatus)
 	if err != nil {
 		return err
 	}

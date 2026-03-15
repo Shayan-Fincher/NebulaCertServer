@@ -30,7 +30,7 @@ var clientCmd = &cobra.Command{
 			return fmt.Errorf("missing required config key: client.token")
 		}
 		clientInfo := internal.Client_info_req{
-			Token:  viper.GetString("client.token"),
+			APIKey: viper.GetString("client.token"),
 			Groups: viper.GetStringSlice("client.enroll.groups"),
 		}
 		cmdOptions := internal.CmdClientinput{

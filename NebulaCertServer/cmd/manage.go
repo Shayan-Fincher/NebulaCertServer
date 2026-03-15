@@ -38,11 +38,10 @@ var manageCmd = &cobra.Command{
 	},
 	RunE: func(cmd *cobra.Command, args []string) error {
 		listTokens := viper.GetBool("list-tokens")
+		setTokenStatus := viper.GetString("set-token-status")
 		genToken := viper.GetBool("generate-token")
 		addToken := viper.GetString("add-token")
 		delToken := viper.GetString("delete-token")
-		listHosts := viper.GetBool("list-pending-hosts")
-		setHosts := viper.GetString("set-pending-hosts")
 
 		switch {
 		case listTokens:
@@ -50,7 +49,7 @@ var manageCmd = &cobra.Command{
 			return nil
 
 		case genToken:
-			internal.AddTokenClient(randASCII32(), false)
+			internal.AddTokenClient(randASCII32(), false, false)
 			return nil
 
 		case addToken != "":
@@ -58,26 +57,22 @@ var manageCmd = &cobra.Command{
 			if tokenLength <= 32 || tokenLength >= 42 {
 				return fmt.Errorf("error: --add-token must be between 32 and 42 characters")
 			}
-			internal.AddTokenClient(addToken, false)
+			internal.AddTokenClient(addToken, false, true)
 			return nil
 
 		case delToken != "":
 			internal.DeleteTokenClient(delToken)
 			return nil
 
-		case listHosts:
-			internal.ListHostsClient()
-			return nil
-
-		case setHosts != "":
-			output := strings.Split(setHosts, ":")
+		case setTokenStatus != "":
+			output := strings.Split(setTokenStatus, ":")
 			id := output[0]
 			status, err := strconv.ParseBool(output[1])
 			if err != nil {
 				println("The status should be 'true' or 'false'. Please provide the correct scheme. ex. idNumber:true")
 				return nil
 			}
-			internal.SetHostsStatusClient(id, status)
+			internal.SetTokenClient(id, status)
 			return nil
 		}
 
@@ -92,5 +87,5 @@ func init() {
 	manageCmd.Flags().String("add-token", "", "Add a custom token to the nebula database. Must be between 32 and 42 characters")
 	manageCmd.Flags().String("delete-token", "", "Delete thr given token from database")
 	manageCmd.Flags().Bool("list-pending-hosts", false, "List the pending requests for joining to the mesh")
-	manageCmd.Flags().String("set-pending-hosts", "", "Will accept or deny a join request. The scheme should be 'id:true' or 'id:false'")
+	manageCmd.Flags().String("set-token-status", "", "Will accept or deny a join request. The scheme should be 'id:true' or 'id:false'")
 }

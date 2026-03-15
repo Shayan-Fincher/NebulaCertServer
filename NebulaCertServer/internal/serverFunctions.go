@@ -97,14 +97,18 @@ func HTTPenrollFunc(nebula_info *DB_Nebula_info) http.HandlerFunc {
 		defer r.Body.Close()
 
 		var req struct {
-			Host_name string
-			Groups    []string
-			API_key   string
-			IDHash    string
+			Host_name string   `json:"host_name"`
+			Groups    []string `json:"groups"`
+			APIkey    string   `json:"api_key"`
+			IDHash    string   `json:"idhash"`
 		}
 
 		err := json.NewDecoder(r.Body).Decode(&req)
 		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		if err = CheckToken(req.APIkey); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
