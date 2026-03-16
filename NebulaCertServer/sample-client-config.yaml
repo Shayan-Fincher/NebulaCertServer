@@ -1,5 +1,5 @@
 client:
-  token: "U25oo5NOiULbNDEepTMPUUA3OyIfSvUCk"
+  token: "CgIwUaiwtTODHOjcZQYOml0KZBAAxHKKQ"
   cert_location: "/tmp/client_nebula_cert"
   serveraddr: "http://127.0.0.1:8080"
   enroll:

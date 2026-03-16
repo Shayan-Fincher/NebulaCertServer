@@ -60,6 +60,22 @@ func (t *FuncInput) SetToken(receive *map[string]string, reply *bool) (err error
 	return nil
 }
 
+func (t *FuncInput) ListHosts(_ Empty, reply *[]DB_Hosts) (err error) {
+	*reply, err = ListHosts()
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+func (t *FuncInput) DeleteHost(idhash string, reply *bool) (err error) {
+	*reply, err = DeleteHost(idhash)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
 func SocketListen() {
 	socketPath := "/tmp/nebulaCA.sock"
 	os.Remove(socketPath)

@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 type Client_info_req struct {
@@ -97,7 +98,7 @@ func ClientEnroll(clientInfo Client_info_req, commandline CmdClientinput) (err e
 	if err != nil {
 		return err
 	}
-	clientInfo.IDHash = string(machineID)
+	clientInfo.IDHash = strings.Trim(string(machineID), "\n")
 
 	hostName, err := os.Hostname()
 	if err != nil {
@@ -132,7 +133,7 @@ func ClientRenew(clientInfo Client_info_req, commandline CmdClientinput) (err er
 	if err != nil {
 		return err
 	}
-	clientInfo.IDHash = string(machineID)
+	clientInfo.IDHash = strings.Trim(string(machineID), "\n")
 	clientInfo.Hostcert = hostCert
 
 	cert, err := json.Marshal(clientInfo)

@@ -42,6 +42,8 @@ var manageCmd = &cobra.Command{
 		genToken := viper.GetBool("generate-token")
 		addToken := viper.GetString("add-token")
 		delToken := viper.GetString("delete-token")
+		listHosts := viper.GetBool("list-hosts")
+		delHost := viper.GetString("delete-host")
 
 		switch {
 		case listTokens:
@@ -74,6 +76,14 @@ var manageCmd = &cobra.Command{
 			}
 			internal.SetTokenClient(id, status)
 			return nil
+
+		case listHosts:
+			internal.ListHostsClient()
+			return nil
+
+		case delHost != "":
+			internal.DeleteHostClient(delHost)
+			return nil
 		}
 
 		return nil
@@ -85,7 +95,8 @@ func init() {
 	manageCmd.Flags().Bool("list-tokens", false, "List the current tokens")
 	manageCmd.Flags().Bool("generate-token", false, "Generate a short-lived token")
 	manageCmd.Flags().String("add-token", "", "Add a custom token to the nebula database. Must be between 32 and 42 characters")
-	manageCmd.Flags().String("delete-token", "", "Delete thr given token from database")
-	manageCmd.Flags().Bool("list-pending-hosts", false, "List the pending requests for joining to the mesh")
+	manageCmd.Flags().String("delete-token", "", "Delete a token from the database")
 	manageCmd.Flags().String("set-token-status", "", "Will accept or deny a join request. The scheme should be 'id:true' or 'id:false'")
+	manageCmd.Flags().Bool("list-hosts", false, "List current hosts available in the database.")
+	manageCmd.Flags().String("delete-host", "", "Delete a host from the database by HostID")
 }

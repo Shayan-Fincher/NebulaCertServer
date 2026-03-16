@@ -291,9 +291,12 @@ func AddToken(Token_data *DB_AdminToken) (inserted_token string, err error) {
 func DeleteToken(Token string) (result bool, err error) {
 	ctx := context.Background()
 
-	_, err = gorm.G[DB_AdminToken](DBConnection).Where("token = ?", Token).Delete(ctx)
+	rows, err := gorm.G[DB_AdminToken](DBConnection).Where("token = ?", Token).Delete(ctx)
+	if rows == 0 {
+		return false, fmt.Errorf("Cannot delete token. Token is not available")
+	}
 	if err != nil {
-		return false, fmt.Errorf("Cannot delete token. Token not available")
+		return false, fmt.Errorf("Cannot delete token. Unexpected error.")
 	}
 	return true, nil
 }
@@ -305,5 +308,30 @@ func SetToken(Token string, status bool) (result bool, err error) {
 	if err != nil {
 		return false, fmt.Errorf("Cannot set status to the token.")
 	}
+	return true, nil
+}
+
+func ListHosts() (all_hosts []DB_Hosts, err error) {
+	var qResult []DB_Hosts
+	result := DBConnection.Find(&qResult)
+	if result.Error != nil {
+		return nil, err
+	}
+	return qResult, nil
+}
+
+func DeleteHost(idHash string) (bool, error) {
+	ctx := context.Background()
+
+	rows, err := gorm.G[DB_Hosts](DBConnection).Where("id_hash = ?", idHash).Delete(ctx)
+
+	if err != nil {
+		return false, fmt.Errorf("cannot delete host: %w", err)
+	}
+
+	if rows == 0 {
+		return false, fmt.Errorf("host not found")
+	}
+
 	return true, nil
 }
