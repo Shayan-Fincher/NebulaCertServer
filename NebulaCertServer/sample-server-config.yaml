@@ -12,7 +12,5 @@ server:
         duration: "1y"
       host:
         duration: "24h"
-      
-  manage:
     socket:
       full_path: "/tmp/nebula.socket"

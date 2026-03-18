@@ -326,7 +326,7 @@ func DeleteHost(idHash string) (bool, error) {
 	rows, err := gorm.G[DB_Hosts](DBConnection).Where("id_hash = ?", idHash).Delete(ctx)
 
 	if err != nil {
-		return false, fmt.Errorf("cannot delete host: %w", err)
+		return false, fmt.Errorf("Cannot delete host: %w", err)
 	}
 
 	if rows == 0 {

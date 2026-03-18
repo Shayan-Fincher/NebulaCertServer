@@ -5,10 +5,6 @@ package internal
 
 import (
 	"errors"
-	"log"
-	"net"
-	"net/rpc"
-	"os"
 	"strconv"
 )
 
@@ -74,21 +70,4 @@ func (t *FuncInput) DeleteHost(idhash string, reply *bool) (err error) {
 		return err
 	}
 	return nil
-}
-
-func SocketListen() {
-	socketPath := "/tmp/nebulaCA.sock"
-	os.Remove(socketPath)
-
-	rpcServer := rpc.NewServer()
-	rpcServer.Register(new(FuncInput))
-
-	l, err := net.Listen("unix", socketPath)
-	if err != nil {
-		log.Fatal(err)
-	}
-	defer l.Close()
-
-	log.Println("Serving on", socketPath)
-	rpcServer.Accept(l)
 }

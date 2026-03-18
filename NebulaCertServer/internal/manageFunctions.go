@@ -8,11 +8,21 @@ import (
 	"log"
 	"net/rpc"
 	"strconv"
+	"strings"
 	"time"
 )
 
+var SocketPath string
+
+func UseSocket() (client *rpc.Client, err error) {
+	client, err = rpc.Dial("unix", SocketPath)
+	if err != nil {
+		log.Fatal(err)
+	}
+	return client, nil
+}
 func ListTokenClient() {
-	client, err := rpc.Dial("unix", "/tmp/nebulaCA.sock")
+	client, err := UseSocket()
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -23,13 +33,14 @@ func ListTokenClient() {
 	if err := client.Call("FuncInput.ListTokens", Empty{}, &reply); err != nil {
 		log.Fatal(err)
 	}
+	repeatedString := strings.Repeat("*", 20)
 	for i, v := range reply {
-		fmt.Printf("%v   %v", i, v)
+		fmt.Printf("%d TOKEN: %v (=) EXP.DATE: %v (=) IS.ACCEPTED? %v (=) IS.ENABLED? %v\n%s\n", i+1, v.Token, v.ExpireAt, v.IsAccepted, v.Enable, repeatedString)
 	}
 }
 
 func AddTokenClient(token string, perm bool, IsAccepted bool) {
-	client, err := rpc.Dial("unix", "/tmp/nebulaCA.sock")
+	client, err := UseSocket()
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -52,7 +63,7 @@ func AddTokenClient(token string, perm bool, IsAccepted bool) {
 }
 
 func DeleteTokenClient(token string) {
-	client, err := rpc.Dial("unix", "/tmp/nebulaCA.sock")
+	client, err := UseSocket()
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -66,7 +77,7 @@ func DeleteTokenClient(token string) {
 }
 
 func SetTokenClient(id string, status bool) {
-	client, err := rpc.Dial("unix", "/tmp/nebulaCA.sock")
+	client, err := UseSocket()
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -84,7 +95,7 @@ func SetTokenClient(id string, status bool) {
 }
 
 func ListHostsClient() {
-	client, err := rpc.Dial("unix", "/tmp/nebulaCA.sock")
+	client, err := UseSocket()
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -95,13 +106,14 @@ func ListHostsClient() {
 	if err := client.Call("FuncInput.ListHosts", Empty{}, &reply); err != nil {
 		log.Fatal(err)
 	}
+	repeatedString := strings.Repeat("*", 20)
 	for i, v := range reply {
-		fmt.Printf("%v   %v", i, v)
+		fmt.Printf("%d: NAME: %v (=) IDHASH: %v (=) NEBULA.IP.ADDRESS: %v\n%s\n", i+1, v.Name, v.IDHash, v.NebulaIP, repeatedString)
 	}
 }
 
 func DeleteHostClient(token string) {
-	client, err := rpc.Dial("unix", "/tmp/nebulaCA.sock")
+	client, err := UseSocket()
 	if err != nil {
 		log.Fatal(err)
 	}

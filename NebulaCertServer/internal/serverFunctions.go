@@ -6,7 +6,11 @@ package internal
 import (
 	"encoding/json"
 	"io"
+	"log"
+	"net"
 	"net/http"
+	"net/rpc"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -187,4 +191,21 @@ func HTTPrenewFunc(nebula_info *DB_Nebula_info) http.HandlerFunc {
 		json.NewEncoder(w).Encode(&cert_data)
 	}
 
+}
+
+func SocketListen(SocketPath string) {
+	socketPath := SocketPath
+	os.Remove(socketPath)
+
+	rpcServer := rpc.NewServer()
+	rpcServer.Register(new(FuncInput))
+
+	l, err := net.Listen("unix", socketPath)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer l.Close()
+
+	log.Println("Serving on", socketPath)
+	rpcServer.Accept(l)
 }

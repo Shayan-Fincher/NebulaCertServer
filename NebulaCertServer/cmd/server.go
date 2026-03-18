@@ -35,7 +35,7 @@ and sending the generated certificates or an error response back to the requeste
 		}
 
 		//RUN Socket
-		go internal.SocketListen()
+		go internal.SocketListen(viper.GetString("server.nebula.socket.full_path"))
 
 		// Run Http server
 		mux := http.NewServeMux()

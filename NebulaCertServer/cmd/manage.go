@@ -40,10 +40,12 @@ var manageCmd = &cobra.Command{
 		listTokens := viper.GetBool("list-tokens")
 		setTokenStatus := viper.GetString("set-token-status")
 		genToken := viper.GetBool("generate-token")
+		acceptToken := viper.GetBool("accept-token")
 		addToken := viper.GetString("add-token")
 		delToken := viper.GetString("delete-token")
 		listHosts := viper.GetBool("list-hosts")
 		delHost := viper.GetString("delete-host")
+		internal.SocketPath = viper.GetString("server.nebula.socket.full_path")
 
 		switch {
 		case listTokens:
@@ -51,7 +53,7 @@ var manageCmd = &cobra.Command{
 			return nil
 
 		case genToken:
-			internal.AddTokenClient(randASCII32(), false, false)
+			internal.AddTokenClient(randASCII32(), false, acceptToken)
 			return nil
 
 		case addToken != "":
@@ -94,6 +96,7 @@ func init() {
 
 	manageCmd.Flags().Bool("list-tokens", false, "List the current tokens")
 	manageCmd.Flags().Bool("generate-token", false, "Generate a short-lived token")
+	manageCmd.Flags().Bool("accept-token", false, "Accept a generated token while generating. (Should be used along with --generate-token)")
 	manageCmd.Flags().String("add-token", "", "Add a custom token to the nebula database. Must be between 32 and 42 characters")
 	manageCmd.Flags().String("delete-token", "", "Delete a token from the database")
 	manageCmd.Flags().String("set-token-status", "", "Will accept or deny a join request. The scheme should be 'id:true' or 'id:false'")
