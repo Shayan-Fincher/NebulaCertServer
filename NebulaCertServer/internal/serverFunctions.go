@@ -9,6 +9,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/rpc"
 	"os"
 	"strconv"
@@ -27,6 +28,7 @@ type Server_functions struct {
 	PublicIP        string
 	Nebula_ip_range string
 	HostCert        []byte
+	Requested_IP    netip.Addr
 }
 
 type successfull_response struct {
@@ -75,6 +77,7 @@ func HTTPServerFunction(server_functions *Server_functions, nebula_info *DB_Nebu
 		Host_name:          server_functions.Host_name,
 		Groups:             server_functions.Groups,
 		HostCert:           server_functions.HostCert,
+		Requested_IP:       server_functions.Requested_IP,
 	}
 	db_hosts := &DB_Hosts{
 		Name:          cert_param.Host_name,
@@ -101,10 +104,11 @@ func HTTPenrollFunc(nebula_info *DB_Nebula_info) http.HandlerFunc {
 		defer r.Body.Close()
 
 		var req struct {
-			Host_name string   `json:"host_name"`
-			Groups    []string `json:"groups"`
-			APIkey    string   `json:"api_key"`
-			IDHash    string   `json:"idhash"`
+			Host_name    string     `json:"host_name"`
+			Groups       []string   `json:"groups"`
+			APIkey       string     `json:"api_key"`
+			IDHash       string     `json:"idhash"`
+			Requested_IP netip.Addr `json:"requested_ip"`
 		}
 
 		err := json.NewDecoder(r.Body).Decode(&req)
@@ -124,6 +128,7 @@ func HTTPenrollFunc(nebula_info *DB_Nebula_info) http.HandlerFunc {
 			ID_Hash:         req.IDHash,
 			PublicIP:        r.RemoteAddr,
 			Nebula_ip_range: nebula_info.IP_Range,
+			Requested_IP:    req.Requested_IP,
 		}
 
 		CAcert, Hostcert, Hostkey, err := HTTPServerFunction(server_func, nebula_info)

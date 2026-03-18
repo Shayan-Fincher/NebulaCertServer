@@ -142,7 +142,7 @@ func CheckAndAddHost(CertParameter *Cert_parameters, host_info *DB_Hosts, nebula
 		db_hosts, err := gorm.G[*DB_Hosts](DBConnection).Where("id_hash = ?", host_info.IDHash).First(ctx)
 		if err != nil {
 
-			free_ip, err := CheckAndAddIP(nebula_config)
+			free_ip, err := CheckAndAddIP(nebula_config, CertParameter)
 			if err != nil {
 				panic(err)
 			}
@@ -186,15 +186,29 @@ func CheckAndAddHost(CertParameter *Cert_parameters, host_info *DB_Hosts, nebula
 
 }
 
-func CheckAndAddIP(nebula_config *DB_Nebula_info) (netip.Prefix, error) {
+func CheckAndAddIP(nebula_config *DB_Nebula_info, Cert_parameters *Cert_parameters) (netip.Prefix, error) {
 
 	var host_info *[]DB_Hosts
-
-	DBConnection.Select("nebula_ip").Find(&host_info)
 	nebula_ip_range, err := netip.ParsePrefix(nebula_config.IP_Range)
 	if err != nil {
 		panic(err)
 	}
+
+	DBConnection.Select("nebula_ip").Find(&host_info)
+	if &Cert_parameters.Requested_IP != new(netip.Addr) {
+		// Check if we already have the requested IP in the database.
+		ip := Cert_parameters.Requested_IP.String()
+		if slices.ContainsFunc(*host_info, func(h DB_Hosts) bool {
+			return h.NebulaIP == ip
+
+		}) {
+			return netip.Prefix{}, errors.New("The Requested IP is exists in the database.")
+		}
+	} else {
+		return netip.PrefixFrom(Cert_parameters.Requested_IP, nebula_ip_range.Bits()), nil
+	}
+
+	// Find and return a new empty slot from the range
 
 	current_ip := nebula_ip_range.Masked().Addr().Next()
 

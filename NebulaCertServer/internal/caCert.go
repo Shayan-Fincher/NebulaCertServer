@@ -26,6 +26,7 @@ type Cert_parameters struct {
 	Host_name          string
 	Groups             []string
 	Network            []netip.Prefix
+	Requested_IP       netip.Addr
 }
 
 func ClientCertInfo(inputRequest []byte) (*cert.TBSCertificate, error) {
