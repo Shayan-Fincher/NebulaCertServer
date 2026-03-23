@@ -5,6 +5,7 @@ package internal
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"log"
 	"net"
@@ -38,46 +39,63 @@ type successfull_response struct {
 }
 
 // Convert Host and CA duration from string to Time struct. Can be d => day, m => month, y => year, h => hour, M => minutes
-func TimeConvert(s string) time.Time {
+func TimeConvert(s string) (time.Duration, error) {
 	number, err := strconv.Atoi(s[:len(s)-1])
 	if err != nil {
-		panic(err)
+		return 0, err
 	}
 	def := s[len(s)-1:]
-	switch strings.ToLower(def) {
+	switch def {
 	case "d":
-		return time.Now().AddDate(0, 0, number)
+		return time.Until(time.Now().AddDate(0, 0, number)), nil
 	case "m":
-		return time.Now().AddDate(0, number, 0)
+		return time.Until(time.Now().AddDate(0, number, 0)), nil
 	case "y":
-		return time.Now().AddDate(number, 0, 0)
+		return time.Until(time.Now().AddDate(number, 0, 0)), nil
 	case "h":
-		return time.Now().Add(time.Duration(number) * time.Hour)
+		return time.Until(time.Now().Add(time.Duration(number) * time.Hour)), nil
 	case "M":
-		return time.Now().Add(time.Duration(number) * time.Minute)
+		return time.Until(time.Now().Add(time.Duration(number) * time.Minute)), nil
+	default:
+		log.Panicf("Duration identifier is incorrect. Should be one of d,m,y,h,M. %v", err)
 	}
-	return time.Now()
-
+	return 0, errors.New("Cannot calculate duration.")
 }
 
-func HTTPServerFunction(server_functions *Server_functions, nebula_info *DB_Nebula_info) (CACert, HostCert, Hostkey []byte, err error) {
+func HTTPServerFunction(server_functions *Server_functions, nebula_info *DB_Nebula_info) (CABundle, HostCert, Hostkey []byte, err error) {
 
-	// Configure path to save database
+	to_duration := func(s string) time.Duration {
+		duration, err := time.ParseDuration(s)
+		if err != nil {
+			return 0
+		}
+		return duration
+	}
 
-	CACert, CAkey, err := CheckAndAddCA(TimeConvert(nebula_info.CADuration))
+	Certs, err := CheckCA(to_duration(nebula_info.CADuration), to_duration(nebula_info.CA_GracefulDuration))
 	if err != nil {
 		return nil, nil, nil, err
 	}
 
+	//CA bundle
+	var bundle []string
+	for _, cert := range Certs {
+		bundle = append(bundle, cert.Cert)
+	}
+	CABundle = []byte(strings.Join(bundle, "\n"))
+
+	// Select the correct CA for the Certs
+
 	cert_param := &Cert_parameters{
 		RequestType:        server_functions.Request_type,
 		Host_cert_duration: server_functions.Host_duration,
-		CAcert:             CACert,
-		CAkey:              CAkey,
+		CAcert:             []byte(Certs[0].Cert),
+		CAkey:              []byte(Certs[0].PrivateKey),
 		Host_name:          server_functions.Host_name,
 		Groups:             server_functions.Groups,
 		HostCert:           server_functions.HostCert,
 		Requested_IP:       server_functions.Requested_IP,
+		CA_Bundle:          bundle,
 	}
 	db_hosts := &DB_Hosts{
 		Name:          cert_param.Host_name,
@@ -89,6 +107,11 @@ func HTTPServerFunction(server_functions *Server_functions, nebula_info *DB_Nebu
 	}
 
 	HostCert, Hostkey, err = CheckAndAddHost(cert_param, db_hosts, nebula_info)
+	if err != nil {
+		return
+	}
+	// Cleanup CA
+	err = CleanupCA(Certs)
 	if err != nil {
 		return
 	}
@@ -120,9 +143,14 @@ func HTTPenrollFunc(nebula_info *DB_Nebula_info) http.HandlerFunc {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
+		host_duration, err := TimeConvert(nebula_info.HostDuration)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
 		server_func := &Server_functions{
 			Request_type:    "enroll",
-			Host_duration:   TimeConvert(nebula_info.HostDuration),
+			Host_duration:   time.Now().Add(host_duration),
 			Host_name:       req.Host_name,
 			Groups:          req.Groups,
 			ID_Hash:         req.IDHash,
@@ -173,9 +201,14 @@ func HTTPrenewFunc(nebula_info *DB_Nebula_info) http.HandlerFunc {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
+		host_duration, err := TimeConvert(nebula_info.HostDuration)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
 		server_func := &Server_functions{
 			Request_type:  "renew",
-			Host_duration: TimeConvert(nebula_info.HostDuration),
+			Host_duration: time.Now().Add(host_duration),
 			HostCert:      req.Hostcert,
 			ID_Hash:       req.IDHash,
 			PublicIP:      r.RemoteAddr,

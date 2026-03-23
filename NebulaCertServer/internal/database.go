@@ -14,7 +14,6 @@ import (
 	"slices"
 	"time"
 
-	"github.com/slackhq/nebula/cert"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
@@ -42,14 +41,15 @@ type DB_CACert struct {
 	PrivateKey string
 	CreateAt   string
 	ExpireAt   string
+	IsPrimary  bool
 	Revoken    bool
 }
 
 type DB_Nebula_info struct {
-	ID           int64 `gorm:"primaryKey"`
-	IP_Range     string
-	CADuration   string
-	HostDuration string
+	IP_Range            string `gorm:"primaryKey"`
+	CADuration          string
+	HostDuration        string
+	CA_GracefulDuration string
 }
 
 type DB_Hosts struct {
@@ -102,42 +102,100 @@ func Init_database(DB_path string) {
 
 }
 
-func CheckAndAddCA(CADuration time.Time) ([]byte, []byte, error) {
+func DB_NebulaInfo(nebula_info DB_Nebula_info) (err error) {
+	ctx := context.Background()
+	err = gorm.G[DB_Nebula_info](DBConnection).Create(ctx, &nebula_info)
+	return
+}
+
+func AddCA(CADuration time.Time) (err error) {
 
 	ctx := context.Background()
-	db_ca, err := gorm.G[*DB_CACert](DBConnection).First(ctx)
-	if err != nil {
-		log.Println("No CACert found. Writing a fresh new Cert...")
-		cert_param := Cert_parameters{
-			CA_cert_duration: CADuration,
-			RequestType:      "ca",
-		}
-		cert_template_ca := new(cert.TBSCertificate)
-		CAcert, CAkey, err := GenerateCert(&cert_param)
-		if err != nil {
-			log.Println("Cannot generate CA cert certificate", err)
-			return nil, nil, err
-		}
-		db_ca_info := &DB_CACert{
-			Cert:       string(CAcert),
-			PrivateKey: string(CAkey),
-			CreateAt:   cert_template_ca.NotBefore.Format(time.RFC1123),
-			ExpireAt:   cert_template_ca.NotAfter.Format(time.RFC1123),
-			Revoken:    false,
-		}
-		gorm.G[*DB_CACert](DBConnection).Create(ctx, &db_ca_info)
-		return CAcert, CAkey, err
-
-	} else {
-		return []byte(db_ca.Cert), []byte(db_ca.PrivateKey), err
+	cert_param := Cert_parameters{
+		CA_cert_duration: CADuration,
+		RequestType:      "ca",
 	}
+	CA, KEY, err := GenerateCert(&cert_param)
+	if err != nil {
+		log.Println("Cannot generate CA cert certificate", err)
+		return err
+	}
+
+	db_ca_info := &DB_CACert{
+		Cert:       string(CA),
+		PrivateKey: string(KEY),
+		CreateAt:   time.Now().Format(time.RFC1123),
+		ExpireAt:   CADuration.Format(time.RFC1123),
+		Revoken:    false,
+	}
+	gorm.G[*DB_CACert](DBConnection).Create(ctx, &db_ca_info)
+
+	return
+}
+
+func CheckCA(CADuration time.Duration, CA_GracefulDuration time.Duration) (Certs []DB_CACert, err error) {
+	now := time.Now()
+	result := DBConnection.Find(&Certs)
+	if result.RowsAffected == 0 {
+		err = AddCA(now.Add(CADuration))
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	// Keep CAcerts to only two
+	for _, cert := range Certs {
+		certTime, err := time.Parse(time.RFC1123, cert.ExpireAt)
+		if err != nil {
+			return nil, err
+		}
+
+		if len(Certs) > 0 && len(Certs) <= 1 {
+			if certTime.Add(-CA_GracefulDuration).Before(now) {
+				err = AddCA(now.Add(CADuration))
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+
+	}
+
+	Final_certs := DBConnection.Find(&Certs)
+	if Final_certs.Error != nil {
+		return nil, err
+	}
+	slices.SortFunc(Certs, func(a, b DB_CACert) int {
+		cert_1, _ := time.Parse(time.RFC1123, a.ExpireAt)
+		cert_2, _ := time.Parse(time.RFC1123, b.ExpireAt)
+		return cert_2.Compare(cert_1)
+	})
+	return Certs, nil
+}
+
+func CleanupCA(Cert_list []DB_CACert) (err error) {
+	ctx := context.Background()
+	now := time.Now()
+	for _, cert := range Cert_list {
+		certTime, err := time.Parse(time.RFC1123, cert.ExpireAt)
+		if err != nil {
+			return err
+		}
+		if certTime.Before(now) {
+			_, err = gorm.G[DB_CACert](DBConnection).Where("id = ?", cert.ID).Delete(ctx)
+			if err != nil {
+				return err
+			}
+		}
+	}
+	return
 }
 
 func CheckAndAddHost(CertParameter *Cert_parameters, host_info *DB_Hosts, nebula_config *DB_Nebula_info) ([]byte, []byte, error) {
 
 	ctx := context.Background()
-	switch {
-	case CertParameter.RequestType == "enroll":
+	switch CertParameter.RequestType {
+	case "enroll":
 
 		db_hosts, err := gorm.G[*DB_Hosts](DBConnection).Where("id_hash = ?", host_info.IDHash).First(ctx)
 		if err != nil {
@@ -152,7 +210,7 @@ func CheckAndAddHost(CertParameter *Cert_parameters, host_info *DB_Hosts, nebula
 
 			Hostcert, Hostkey, err := GenerateCert(CertParameter)
 			if err != nil {
-				return nil, nil, errors.New("Cannot generate cert...")
+				return nil, nil, err
 			}
 			internal_host_info := host_info
 			host_info.JoinDate = time.Now().Format(time.RFC1123)
@@ -164,7 +222,7 @@ func CheckAndAddHost(CertParameter *Cert_parameters, host_info *DB_Hosts, nebula
 
 			return nil, nil, fmt.Errorf("The %v is exists. Please contact administrator", db_hosts.Name)
 		}
-	case CertParameter.RequestType == "renew":
+	case "renew":
 		_, err := gorm.G[*DB_Hosts](DBConnection).Where("id_hash = ?", host_info.IDHash).First(ctx)
 		if err != nil {
 			return nil, nil, err

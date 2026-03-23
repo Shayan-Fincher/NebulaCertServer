@@ -4,12 +4,20 @@ Copyright © 2026 Shayan Delavarkhan
 package cmd
 
 import (
+	"log"
 	"net/http"
 
 	"github.com/Shayan-Fincher/NebulaCertServer/internal"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 )
+
+func VariableMustExists(key string) string {
+	if !viper.IsSet(key) {
+		log.Fatalf("Missing required config: %s", key)
+	}
+	return viper.GetString(key)
+}
 
 // serverCmd represents the server command
 var serverCmd = &cobra.Command{
@@ -22,17 +30,29 @@ and sending the generated certificates or an error response back to the requeste
 	Run: func(cmd *cobra.Command, args []string) {
 		// Create Database and a persistent connection
 
-		db_path := viper.GetString("server.nebula.database.full_path")
-
 		// Initialize database
-		internal.Init_database(db_path)
+		internal.Init_database(VariableMustExists("server.nebula.database.full_path"))
 
-		// Nebula conf -- set configs from commandline
+		// Nebula conf -- set configs from commandline and save to database
 		nebula_config := &internal.DB_Nebula_info{
-			IP_Range:     viper.GetString("server.nebula.cert.ip_range"),
-			CADuration:   viper.GetString("server.nebula.cert.ca.duration"),
-			HostDuration: viper.GetString("server.nebula.cert.host.duration"),
+			IP_Range:            VariableMustExists("server.nebula.cert.ip_range"),
+			CADuration:          VariableMustExists("server.nebula.cert.ca.duration"),
+			HostDuration:        VariableMustExists("server.nebula.cert.host.duration"),
+			CA_GracefulDuration: VariableMustExists("server.nebula.cert.ca.graceful_duration"),
 		}
+
+		duration_convert := func(s string) string {
+			duration, err := internal.TimeConvert(s)
+			if err != nil {
+				log.Fatalf("Cannot convert time. erro: %v", err)
+			}
+			return duration.String()
+		}
+
+		nebula_config.CADuration = duration_convert(nebula_config.CADuration)
+		nebula_config.CA_GracefulDuration = duration_convert(nebula_config.CA_GracefulDuration)
+
+		internal.DB_NebulaInfo(*nebula_config)
 
 		//RUN Socket
 		go internal.SocketListen(viper.GetString("server.nebula.socket.full_path"))

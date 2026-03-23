@@ -27,6 +27,7 @@ type Cert_parameters struct {
 	Groups             []string
 	Network            []netip.Prefix
 	Requested_IP       netip.Addr
+	CA_Bundle          []string
 }
 
 func ClientCertInfo(inputRequest []byte) (*cert.TBSCertificate, error) {
@@ -144,8 +145,21 @@ func GenerateCert(c *Cert_parameters) (certBytes []byte, privBytes []byte, err e
 			return nil, nil, fmt.Errorf("cannot unmarshal host certificate: %w", err)
 		}
 
-		if ok := hostCert.CheckSignature(caCert.PublicKey()); !ok {
-			return nil, nil, fmt.Errorf("host certificate signature validation failed")
+		//Check cert if a CA bundle is available and check the validity of the certificate
+		for i, cer := range c.CA_Bundle {
+			caCert, _, err := cert.UnmarshalCertificateFromPEM([]byte(cer))
+			if err != nil {
+				return nil, nil, fmt.Errorf("cannot unmarshal CA certificate: %w", err)
+			}
+			if ok := hostCert.CheckSignature(caCert.PublicKey()); !ok {
+				if i == len(c.CA_Bundle)-1 {
+					return nil, nil, fmt.Errorf("host certificate signature validation failed")
+				} else {
+					continue
+				}
+			}
+			break
+
 		}
 
 		hostPub, hostPriv, err := generateX25519Keypair()
