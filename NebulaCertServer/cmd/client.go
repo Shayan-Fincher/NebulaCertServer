@@ -26,12 +26,18 @@ var clientCmd = &cobra.Command{
 			return fmt.Errorf("missing required config key: client.enroll.groups")
 		}
 
-		if !viper.IsSet("client.token") {
+		if cfg.Client.Token == "" {
 			return fmt.Errorf("missing required config key: client.token")
 		}
+
 		clientInfo := internal.Client_info_req{
 			APIKey: viper.GetString("client.token"),
 			Groups: viper.GetStringSlice("client.enroll.groups"),
+		}
+
+		if viper.IsSet("client.enroll.prefered_ip") {
+			ip := viper.GetString("client.enroll.prefered_ip")
+			clientInfo.PreferedIP = &ip
 		}
 		cmdOptions := internal.CmdClientinput{
 			CAServerAddress: viper.GetString("client.serveraddr"),
@@ -64,6 +70,10 @@ func init() {
 	_ = viper.BindPFlag(
 		"client.enroll.group",
 		rootCmd.PersistentFlags().Lookup("client.enroll.group"),
+	)
+	_ = viper.BindPFlag(
+		"client.enroll.prefered_ip",
+		rootCmd.PersistentFlags().Lookup("client.enroll.prefered_ip"),
 	)
 
 }

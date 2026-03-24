@@ -26,8 +26,9 @@ type Cert_parameters struct {
 	Host_name          string
 	Groups             []string
 	Network            []netip.Prefix
-	Requested_IP       netip.Addr
+	PreferedIP         netip.Addr
 	CA_Bundle          []string
+	CAname             string
 }
 
 func ClientCertInfo(inputRequest []byte) (*cert.TBSCertificate, error) {
@@ -59,7 +60,7 @@ func GenerateCert(c *Cert_parameters) (certBytes []byte, privBytes []byte, err e
 
 		tbs = cert.TBSCertificate{
 			Version:   cert.Version2,
-			Name:      "Nebula CA",
+			Name:      c.CAname,
 			IsCA:      true,
 			PublicKey: pub,
 			NotBefore: time.Now(),

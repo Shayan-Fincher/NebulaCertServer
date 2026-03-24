@@ -16,11 +16,12 @@ import (
 )
 
 type Client_info_req struct {
-	Host_name string   `json:"host_name"`
-	IDHash    string   `json:"idhash"`
-	Groups    []string `json:"groups"`
-	APIKey    string   `json:"api_key"`
-	Hostcert  []byte   `json:"hostcert"`
+	Host_name  string   `json:"host_name"`
+	IDHash     string   `json:"idhash"`
+	Groups     []string `json:"groups"`
+	APIKey     string   `json:"api_key"`
+	Hostcert   []byte   `json:"hostcert"`
+	PreferedIP *string  `json:"prefered_ip"`
 }
 
 type CmdClientinput struct {

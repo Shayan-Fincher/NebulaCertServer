@@ -66,7 +66,8 @@ type ClientConfig struct {
 }
 
 type EnrollConfig struct {
-	Groups []string `mapstructure:"groups"`
+	Groups     []string `mapstructure:"groups"`
+	PreferedIP string   `mapstructure:"prefered_ip"`
 }
 
 var (

@@ -33,12 +33,17 @@ and sending the generated certificates or an error response back to the requeste
 		// Initialize database
 		internal.Init_database(VariableMustExists("server.nebula.database.full_path"))
 
+		// Set Default Values
+
+		viper.SetDefault("server.nebula.cert.ca.name", "Nebula-CA")
+
 		// Nebula conf -- set configs from commandline and save to database
 		nebula_config := &internal.DB_Nebula_info{
 			IP_Range:            VariableMustExists("server.nebula.cert.ip_range"),
 			CADuration:          VariableMustExists("server.nebula.cert.ca.duration"),
 			HostDuration:        VariableMustExists("server.nebula.cert.host.duration"),
 			CA_GracefulDuration: VariableMustExists("server.nebula.cert.ca.graceful_duration"),
+			CAname:              viper.GetString("server.nebula.cert.ca.name"),
 		}
 
 		duration_convert := func(s string) string {

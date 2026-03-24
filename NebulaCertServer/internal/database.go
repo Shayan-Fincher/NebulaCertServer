@@ -50,6 +50,7 @@ type DB_Nebula_info struct {
 	CADuration          string
 	HostDuration        string
 	CA_GracefulDuration string
+	CAname              string
 }
 
 type DB_Hosts struct {
@@ -108,12 +109,13 @@ func DB_NebulaInfo(nebula_info DB_Nebula_info) (err error) {
 	return
 }
 
-func AddCA(CADuration time.Time) (err error) {
+func AddCA(CADuration time.Time, CAname string) (err error) {
 
 	ctx := context.Background()
 	cert_param := Cert_parameters{
 		CA_cert_duration: CADuration,
 		RequestType:      "ca",
+		CAname:           CAname,
 	}
 	CA, KEY, err := GenerateCert(&cert_param)
 	if err != nil {
@@ -133,11 +135,11 @@ func AddCA(CADuration time.Time) (err error) {
 	return
 }
 
-func CheckCA(CADuration time.Duration, CA_GracefulDuration time.Duration) (Certs []DB_CACert, err error) {
+func CheckCA(CADuration time.Duration, CA_GracefulDuration time.Duration, CAname string) (Certs []DB_CACert, err error) {
 	now := time.Now()
 	result := DBConnection.Find(&Certs)
 	if result.RowsAffected == 0 {
-		err = AddCA(now.Add(CADuration))
+		err = AddCA(now.Add(CADuration), CAname)
 		if err != nil {
 			return nil, err
 		}
@@ -152,7 +154,7 @@ func CheckCA(CADuration time.Duration, CA_GracefulDuration time.Duration) (Certs
 
 		if len(Certs) > 0 && len(Certs) <= 1 {
 			if certTime.Add(-CA_GracefulDuration).Before(now) {
-				err = AddCA(now.Add(CADuration))
+				err = AddCA(now.Add(CADuration), CAname)
 				if err != nil {
 					return nil, err
 				}
@@ -249,21 +251,21 @@ func CheckAndAddIP(nebula_config *DB_Nebula_info, Cert_parameters *Cert_paramete
 	var host_info *[]DB_Hosts
 	nebula_ip_range, err := netip.ParsePrefix(nebula_config.IP_Range)
 	if err != nil {
-		panic(err)
+		return netip.Prefix{}, err
 	}
 
 	DBConnection.Select("nebula_ip").Find(&host_info)
-	if &Cert_parameters.Requested_IP != new(netip.Addr) {
+	if Cert_parameters.PreferedIP.IsValid() {
 		// Check if we already have the requested IP in the database.
-		ip := Cert_parameters.Requested_IP.String()
+		ip := Cert_parameters.PreferedIP.String()
 		if slices.ContainsFunc(*host_info, func(h DB_Hosts) bool {
 			return h.NebulaIP == ip
 
 		}) {
 			return netip.Prefix{}, errors.New("The Requested IP is exists in the database.")
+		} else {
+			return netip.PrefixFrom(Cert_parameters.PreferedIP, nebula_ip_range.Bits()), nil
 		}
-	} else {
-		return netip.PrefixFrom(Cert_parameters.Requested_IP, nebula_ip_range.Bits()), nil
 	}
 
 	// Find and return a new empty slot from the range

@@ -22,7 +22,6 @@ type Server_functions struct {
 	Request_type    string
 	CA_duration     time.Time
 	Host_duration   time.Time
-	CA_name         string
 	Host_name       string
 	Groups          []string
 	ID_Hash         string
@@ -72,7 +71,7 @@ func HTTPServerFunction(server_functions *Server_functions, nebula_info *DB_Nebu
 		return duration
 	}
 
-	Certs, err := CheckCA(to_duration(nebula_info.CADuration), to_duration(nebula_info.CA_GracefulDuration))
+	Certs, err := CheckCA(to_duration(nebula_info.CADuration), to_duration(nebula_info.CA_GracefulDuration), nebula_info.CAname)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -94,7 +93,7 @@ func HTTPServerFunction(server_functions *Server_functions, nebula_info *DB_Nebu
 		Host_name:          server_functions.Host_name,
 		Groups:             server_functions.Groups,
 		HostCert:           server_functions.HostCert,
-		Requested_IP:       server_functions.Requested_IP,
+		PreferedIP:         server_functions.Requested_IP,
 		CA_Bundle:          bundle,
 	}
 	db_hosts := &DB_Hosts{
@@ -127,11 +126,11 @@ func HTTPenrollFunc(nebula_info *DB_Nebula_info) http.HandlerFunc {
 		defer r.Body.Close()
 
 		var req struct {
-			Host_name    string     `json:"host_name"`
-			Groups       []string   `json:"groups"`
-			APIkey       string     `json:"api_key"`
-			IDHash       string     `json:"idhash"`
-			Requested_IP netip.Addr `json:"requested_ip"`
+			Host_name  string     `json:"host_name"`
+			Groups     []string   `json:"groups"`
+			APIkey     string     `json:"api_key"`
+			IDHash     string     `json:"idhash"`
+			PreferedIP netip.Addr `json:"prefered_ip"`
 		}
 
 		err := json.NewDecoder(r.Body).Decode(&req)
@@ -156,7 +155,7 @@ func HTTPenrollFunc(nebula_info *DB_Nebula_info) http.HandlerFunc {
 			ID_Hash:         req.IDHash,
 			PublicIP:        r.RemoteAddr,
 			Nebula_ip_range: nebula_info.IP_Range,
-			Requested_IP:    req.Requested_IP,
+			Requested_IP:    req.PreferedIP,
 		}
 
 		CAcert, Hostcert, Hostkey, err := HTTPServerFunction(server_func, nebula_info)
