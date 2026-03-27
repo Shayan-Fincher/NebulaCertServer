@@ -54,14 +54,14 @@ type DB_Nebula_info struct {
 }
 
 type DB_Hosts struct {
-	Name          string
-	IDHash        string `gorm:"primaryKey"`
-	JoinDate      string
-	LastRenewDate string
-	ExpireDate    string
-	JoinPubIP     string
-	NebulaIP      string
-	IsBlocked     bool
+	Name            string
+	IDHash          string `gorm:"primaryKey"`
+	JoinDate        string
+	LastRenewDate   string
+	ExpireDate      string
+	JoinPubIP       string
+	NebulaIP        string
+	CertFingerprint string
 }
 
 var DBConnection *gorm.DB
@@ -214,11 +214,16 @@ func CheckAndAddHost(CertParameter *Cert_parameters, host_info *DB_Hosts, nebula
 			if err != nil {
 				return nil, nil, err
 			}
-			internal_host_info := host_info
+			fingerprint, err := GetCertFingerprint(Hostcert)
+			if err != nil {
+				return nil, nil, err
+			}
+
+			host_info.CertFingerprint = fingerprint
 			host_info.JoinDate = time.Now().Format(time.RFC1123)
 			host_info.NebulaIP = free_ip.Addr().String()
 
-			gorm.G[*DB_Hosts](DBConnection).Create(ctx, &internal_host_info)
+			gorm.G[*DB_Hosts](DBConnection).Create(ctx, &host_info)
 			return Hostcert, Hostkey, nil
 		} else {
 
@@ -233,9 +238,16 @@ func CheckAndAddHost(CertParameter *Cert_parameters, host_info *DB_Hosts, nebula
 		if err != nil {
 			return nil, nil, err
 		}
+
+		fingerprint, err := GetCertFingerprint(Hostcert)
+		if err != nil {
+			return nil, nil, err
+		}
+
+		host_info.CertFingerprint = fingerprint
 		host_info.LastRenewDate = time.Now().Format(time.RFC1123)
 		_, err = gorm.G[DB_Hosts](DBConnection).Where("id_hash = ?", host_info.IDHash).Updates(
-			ctx, DB_Hosts{LastRenewDate: time.Now().Format(time.RFC1123), ExpireDate: host_info.ExpireDate, JoinPubIP: host_info.JoinPubIP})
+			ctx, DB_Hosts{LastRenewDate: time.Now().Format(time.RFC1123), ExpireDate: host_info.ExpireDate, JoinPubIP: host_info.JoinPubIP, CertFingerprint: host_info.CertFingerprint})
 		if err != nil {
 			return nil, nil, err
 		}

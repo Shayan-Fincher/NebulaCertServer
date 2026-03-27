@@ -16,6 +16,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/slackhq/nebula/cert"
 )
 
 type Server_functions struct {
@@ -228,6 +230,18 @@ func HTTPrenewFunc(nebula_info *DB_Nebula_info) http.HandlerFunc {
 		json.NewEncoder(w).Encode(&cert_data)
 	}
 
+}
+
+func GetCertFingerprint(certificate []byte) (Fingerprint string, err error) {
+	certData, _, err := cert.UnmarshalCertificateFromPEM(certificate)
+	if err != nil {
+		return
+	}
+	Fingerprint, err = certData.Fingerprint()
+	if err != nil {
+		return
+	}
+	return
 }
 
 func SocketListen(SocketPath string) {
