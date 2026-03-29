@@ -4,10 +4,12 @@ Copyright © 2026 Shayan Delavarkhan
 package cmd
 
 import (
+	"fmt"
 	"log"
 	"net/http"
 
 	"github.com/Shayan-Fincher/NebulaCertServer/internal"
+	"github.com/Shayan-Fincher/NebulaCertServer/internal/monitoring"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 )
@@ -27,6 +29,24 @@ var serverCmd = &cobra.Command{
 processes and validates the incoming data, and returns the appropriate certificate response to the client.
 In practice, this function handles the request-response cycle by accepting the client’s request, performing the required certificate logic,
 and sending the generated certificates or an error response back to the requester.`,
+	PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+		if cfgFile != "" {
+			viper.SetConfigFile(cfgFile)
+		} else {
+			viper.SetConfigName("config")
+			viper.SetConfigType("yaml")
+			viper.AddConfigPath(".")
+		}
+
+		if err := viper.ReadInConfig(); err != nil {
+			return fmt.Errorf("read config: %w", err)
+		}
+
+		if err := viper.Unmarshal(&cfg); err != nil {
+			return fmt.Errorf("parse config: %w", err)
+		}
+		return nil
+	},
 	Run: func(cmd *cobra.Command, args []string) {
 		// Create Database and a persistent connection
 
@@ -62,6 +82,12 @@ and sending the generated certificates or an error response back to the requeste
 		//RUN Socket
 		go internal.SocketListen(viper.GetString("server.nebula.socket.full_path"))
 
+		// Run prometheus, (Optional)
+
+		if viper.IsSet("server.nebula.monitoring.prometheus.server_address") {
+			monitoring.AppVersion = Version
+			go monitoring.StartPrometheus()
+		}
 		// Run Http server
 		mux := http.NewServeMux()
 		mux.HandleFunc("POST /enroll", internal.HTTPenrollFunc(nebula_config))

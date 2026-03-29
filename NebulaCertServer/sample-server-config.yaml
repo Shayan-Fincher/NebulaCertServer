@@ -15,3 +15,7 @@ server:
         duration: "1M"
     socket:
       full_path: "/tmp/nebula.socket"
+    monitoring:
+      prometheus:
+        server_address: "127.0.0.1"
+        port: "9190"

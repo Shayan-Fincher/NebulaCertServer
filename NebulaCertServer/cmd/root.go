@@ -4,6 +4,7 @@ Copyright © 2026 Shayan Delavarkhan
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"os"
 
@@ -30,18 +31,28 @@ type SocketOptions struct {
 }
 
 type NebulaConfig struct {
-	Database DatabaseConfig `mapstructure:"database"`
-	Listen   ListenOptions  `mapstructure:"listen"`
-	Cert     CertOptions    `mapstructure:"cert"`
-	Host     HostOptions    `mapstructure:"host"`
+	Database   DatabaseConfig `mapstructure:"database"`
+	Listen     ListenOptions  `mapstructure:"listen"`
+	Cert       CertOptions    `mapstructure:"cert"`
+	Monitoring CertOptions    `mapstructure:"monitoring"`
+}
+
+type MonOptions struct {
+	Prometheus PromOptions `mapstructure:"prometheus"`
+}
+
+type PromOptions struct {
+	Server_address string `mapstructure:"server_address"`
+	Port           string `mapstructure:"port"`
+}
+type CertOptions struct {
+	IPRange   string      `mapstructure:"ip_range"`
+	CAOptions CAOptions   `mapstructure:"ca"`
+	Host      HostOptions `mapstructure:"host"`
 }
 
 type HostOptions struct {
 	Duration string `mapstructure:"duration"`
-}
-type CertOptions struct {
-	IPRange   string    `mapstructure:"ip_range"`
-	CAOptions CAOptions `mapstructure:"ca"`
 }
 
 type CAOptions struct {
@@ -73,6 +84,7 @@ type EnrollConfig struct {
 var (
 	cfgFile string
 	cfg     Config
+	Version string = "0.0.1"
 )
 
 // rootCmd represents the base command when called without any subcommands
@@ -82,23 +94,22 @@ var rootCmd = &cobra.Command{
 	Long: `A collection of functions for configuring, starting, and managing a Nebula certificate server, 
 including tasks such as loading certificates and keys, handling certificate signing requests, issuing and validating certificates, 
 and supporting the server’s core certificate management workflow.`,
-	PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
-		if cfgFile != "" {
-			viper.SetConfigFile(cfgFile)
-		} else {
-			viper.SetConfigName("config")
-			viper.SetConfigType("yaml")
-			viper.AddConfigPath(".")
-		}
+	RunE: func(cmd *cobra.Command, args []string) error {
 
-		if err := viper.ReadInConfig(); err != nil {
-			return fmt.Errorf("read config: %w", err)
+		version_isset, err := cmd.Flags().GetBool("version")
+		if err != nil {
+			return err
 		}
-
-		if err := viper.Unmarshal(&cfg); err != nil {
-			return fmt.Errorf("parse config: %w", err)
+		if version_isset {
+			fmt.Println(
+				"Nebula Certificate Server:\n",
+				"V"+Version+"\n",
+				"Developed by Shayan Delavarkhan\n",
+				"https://github.com/Shayan-Fincher",
+			)
+			return nil
 		}
-		return nil
+		return errors.New("Command not found. Please select a command.")
 	},
 }
 
@@ -111,5 +122,6 @@ func Execute() {
 
 func init() {
 	rootCmd.PersistentFlags().StringVar(&cfgFile, "config", "", "config file path")
-	rootCmd.Flags().BoolP("toggle", "t", false, "Help message for toggle")
+	rootCmd.Flags().Bool("version", false, "Show the app version")
+	_ = viper.BindPFlag("version", rootCmd.Flags().Lookup("version"))
 }

@@ -17,6 +17,24 @@ var clientCmd = &cobra.Command{
 	Use:   "client",
 	Short: "Interaction with nebula server",
 	Long:  `This command can send request to a nebula CA server and manage the client's nebula certificate`,
+	PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+		if cfgFile != "" {
+			viper.SetConfigFile(cfgFile)
+		} else {
+			viper.SetConfigName("config")
+			viper.SetConfigType("yaml")
+			viper.AddConfigPath(".")
+		}
+
+		if err := viper.ReadInConfig(); err != nil {
+			return fmt.Errorf("read config: %w", err)
+		}
+
+		if err := viper.Unmarshal(&cfg); err != nil {
+			return fmt.Errorf("parse config: %w", err)
+		}
+		return nil
+	},
 	RunE: func(cmd *cobra.Command, args []string) error {
 		if cfg.Client.ServerAddr == "" {
 			return fmt.Errorf("missing required config key: client.enroll.serveraddr")
