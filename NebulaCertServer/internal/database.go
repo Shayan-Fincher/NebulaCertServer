@@ -36,13 +36,13 @@ type DB_RelayInfo struct {
 }
 
 type DB_CACert struct {
-	ID         int64  `gorm:"autoIncrement:true"`
-	Cert       string `gorm:"primaryKey"`
-	PrivateKey string
-	CreateAt   string
-	ExpireAt   string
-	IsPrimary  bool
-	Revoken    bool
+	Cert        string
+	PrivateKey  string
+	CreateAt    string
+	ExpireAt    string
+	Fingerprint string `gorm:"primaryKey"`
+	IsPrimary   bool
+	Revoken     bool
 }
 
 type DB_Nebula_info struct {
@@ -122,13 +122,19 @@ func AddCA(CADuration time.Time, CAname string) (err error) {
 		log.Println("Cannot generate CA cert certificate", err)
 		return err
 	}
+	fingerprint, err := GetCertFingerprint(CA)
 
+	if err != nil {
+		log.Println("Cannot get CA cert fingerprint", err)
+		return err
+	}
 	db_ca_info := &DB_CACert{
-		Cert:       string(CA),
-		PrivateKey: string(KEY),
-		CreateAt:   time.Now().Format(time.RFC1123),
-		ExpireAt:   CADuration.Format(time.RFC1123),
-		Revoken:    false,
+		Cert:        string(CA),
+		PrivateKey:  string(KEY),
+		CreateAt:    time.Now().Format(time.RFC1123),
+		ExpireAt:    CADuration.Format(time.RFC1123),
+		Fingerprint: fingerprint,
+		Revoken:     false,
 	}
 	gorm.G[*DB_CACert](DBConnection).Create(ctx, &db_ca_info)
 
@@ -184,7 +190,7 @@ func CleanupCA(Cert_list []DB_CACert) (err error) {
 			return err
 		}
 		if certTime.Before(now) {
-			_, err = gorm.G[DB_CACert](DBConnection).Where("id = ?", cert.ID).Delete(ctx)
+			_, err = gorm.G[DB_CACert](DBConnection).Where("fingerprint = ?", cert.Fingerprint).Delete(ctx)
 			if err != nil {
 				return err
 			}

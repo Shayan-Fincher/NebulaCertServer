@@ -1,56 +1,120 @@
 package monitoring
 
 import (
-	"fmt"
+	"log"
 	"net/http"
+	"time"
 
+	"github.com/Shayan-Fincher/NebulaCertServer/internal"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
 type metrics struct {
-	Version prometheus.GaugeVec
+	Version   *prometheus.GaugeVec
+	CACreated *prometheus.GaugeVec
+	CAExpiry  *prometheus.GaugeVec
 }
 
 var (
 	AppVersion string
 )
 
-func nebulaMetrics(reg prometheus.Registerer) *metrics {
+func newMetrics(reg prometheus.Registerer) *metrics {
 	m := &metrics{
-		Version: *prometheus.NewGaugeVec(
+		Version: prometheus.NewGaugeVec(
 			prometheus.GaugeOpts{
 				Name: "nebula_certserver_version",
-				Help: "Shows the nebula cert server version",
+				Help: "Nebula cert server version",
 			},
-			[]string{"version"}),
+			[]string{"version"},
+		),
+		CACreated: prometheus.NewGaugeVec(
+			prometheus.GaugeOpts{
+				Name: "nebula_certserver_ca_created_timestamp",
+				Help: "CA creation timestamp (epoch)",
+			},
+			[]string{"fingerprint"},
+		),
+		CAExpiry: prometheus.NewGaugeVec(
+			prometheus.GaugeOpts{
+				Name: "nebula_certserver_ca_expiry_timestamp",
+				Help: "CA expiry timestamp (epoch)",
+			},
+			[]string{"fingerprint"},
+		),
 	}
 
-	// ✅ Only register YOUR metrics
-	reg.MustRegister(m.Version)
+	reg.MustRegister(
+		m.Version,
+		m.CACreated,
+		m.CAExpiry,
+	)
 
 	return m
 }
 
 // Runs on every scrape
-func onMetricsRequest(m *metrics) {
-
+func collectMetrics(m *metrics) {
 	m.Version.WithLabelValues(AppVersion).Set(1)
+
+	if err := writeCACerts(m); err != nil {
+		log.Println("metrics collection error:", err)
+	}
 }
 
-func StartPrometheus() {
-
+func StartPrometheus(serverAddress, port string) {
 	reg := prometheus.NewRegistry()
-
-	m := nebulaMetrics(reg)
+	m := newMetrics(reg)
 
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		onMetricsRequest(m)
+		collectMetrics(m)
 		promhttp.HandlerFor(reg, promhttp.HandlerOpts{}).ServeHTTP(w, r)
 	})
 
-	http.Handle("/metrics", handler)
+	mux := http.NewServeMux()
+	mux.Handle("/metrics", handler)
 
-	fmt.Println("Server running on :2112")
-	http.ListenAndServe(":2112", nil)
+	addr := serverAddress + ":" + port
+
+	log.Println("Prometheus server enabled")
+	log.Println("Listening on", addr)
+
+	if err := http.ListenAndServe(addr, mux); err != nil {
+		log.Fatal(err)
+	}
+}
+
+// Collect CA cert metrics
+func writeCACerts(m *metrics) error {
+	var certs []internal.DB_CACert
+
+	result := internal.DBConnection.Find(&certs)
+	if result.Error != nil {
+		return result.Error
+	}
+
+	// Reset to avoid stale metrics
+	m.CACreated.Reset()
+	m.CAExpiry.Reset()
+
+	for _, cert := range certs {
+		createdAt, err := time.Parse(time.RFC1123, cert.CreateAt)
+		if err != nil {
+			return err
+		}
+
+		expireAt, err := time.Parse(time.RFC1123, cert.ExpireAt)
+		if err != nil {
+			return err
+		}
+
+		m.CACreated.WithLabelValues(cert.Fingerprint).
+			Set(float64(createdAt.Unix()))
+
+		m.CAExpiry.WithLabelValues(cert.Fingerprint).
+			Set(float64(expireAt.Unix()))
+	}
+
+	return nil
 }
