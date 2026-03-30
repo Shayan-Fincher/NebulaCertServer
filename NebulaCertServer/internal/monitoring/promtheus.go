@@ -1,19 +1,24 @@
 package monitoring
 
 import (
+	"context"
 	"log"
 	"net/http"
+	"net/netip"
+	"strconv"
 	"time"
 
 	"github.com/Shayan-Fincher/NebulaCertServer/internal"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
+	"gorm.io/gorm"
 )
 
 type metrics struct {
-	Version   *prometheus.GaugeVec
-	CACreated *prometheus.GaugeVec
-	CAExpiry  *prometheus.GaugeVec
+	Version        *prometheus.GaugeVec
+	CACreated      *prometheus.GaugeVec
+	CAExpiry       *prometheus.GaugeVec
+	RemainingHosts *prometheus.GaugeVec
 }
 
 var (
@@ -43,12 +48,20 @@ func newMetrics(reg prometheus.Registerer) *metrics {
 			},
 			[]string{"fingerprint"},
 		),
+		RemainingHosts: prometheus.NewGaugeVec(
+			prometheus.GaugeOpts{
+				Name: "Nebula_certserver_remaining_hosts",
+				Help: "Shows the number of free slots in the configured subnet",
+			},
+			[]string{"useable_hosts"},
+		),
 	}
 
 	reg.MustRegister(
 		m.Version,
 		m.CACreated,
 		m.CAExpiry,
+		m.RemainingHosts,
 	)
 
 	return m
@@ -59,6 +72,10 @@ func collectMetrics(m *metrics) {
 	m.Version.WithLabelValues(AppVersion).Set(1)
 
 	if err := writeCACerts(m); err != nil {
+		log.Println("metrics collection error:", err)
+	}
+
+	if err := getRemainingHosts(m); err != nil {
 		log.Println("metrics collection error:", err)
 	}
 }
@@ -117,4 +134,27 @@ func writeCACerts(m *metrics) error {
 	}
 
 	return nil
+}
+
+func getRemainingHosts(m *metrics) (err error) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second*10)
+	defer cancel()
+	nebula_IP, err := gorm.G[*internal.DB_Nebula_info](internal.DBConnection).First(ctx)
+	if err != nil {
+		return err
+	}
+
+	list_hosts, err := internal.ListHosts()
+	if err != nil {
+		return err
+	}
+
+	IPrange := nebula_IP.IP_Range
+
+	ipRange, err := netip.ParsePrefix(IPrange)
+	UseableHosts := internal.UsableHostsIPv4(ipRange)
+
+	remainingHosts := int(UseableHosts) - len(list_hosts)
+	m.RemainingHosts.WithLabelValues(strconv.Itoa(int(UseableHosts))).Set(float64(remainingHosts))
+	return err
 }

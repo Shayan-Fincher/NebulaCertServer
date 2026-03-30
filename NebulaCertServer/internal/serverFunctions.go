@@ -244,6 +244,24 @@ func GetCertFingerprint(certificate []byte) (Fingerprint string, err error) {
 	return
 }
 
+func UsableHostsIPv4(pfx netip.Prefix) int64 {
+	if !pfx.Addr().Is4() {
+		return 0
+	}
+
+	hostBits := 32 - pfx.Bits()
+
+	// Special cases
+	if hostBits == 0 {
+		return 1 // /32 (single host)
+	}
+	if hostBits == 1 {
+		return 2 // /31 (point-to-point, both usable)
+	}
+
+	return (1 << hostBits) - 2
+}
+
 func SocketListen(SocketPath string) {
 	socketPath := SocketPath
 	os.Remove(socketPath)
