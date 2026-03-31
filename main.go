@@ -4,7 +4,7 @@ Copyright © 2026 Shayan Delavarkhan
 package main
 
 import (
-	"github.com/Shayan-Delavarkhan/NebulaCertServer/cmd"
+	"github.com/Shayan-Fincher/NebulaCertServer/cmd"
 )
 
 func main() {

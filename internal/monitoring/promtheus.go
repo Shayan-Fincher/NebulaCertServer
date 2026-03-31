@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/Shayan-Delavarkhan/NebulaCertServer/internal"
+	"github.com/Shayan-Fincher/NebulaCertServer/internal"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"gorm.io/gorm"

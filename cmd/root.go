@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/Shayan-Delavarkhan/NebulaCertServer/internal/configgenerator"
+	"github.com/Shayan-Fincher/NebulaCertServer/internal/configgenerator"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 )
