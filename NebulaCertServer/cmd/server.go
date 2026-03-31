@@ -84,16 +84,24 @@ and sending the generated certificates or an error response back to the requeste
 
 		// Run prometheus, (Optional)
 
-		if viper.IsSet("server.nebula.monitoring.prometheus.port") {
-			var serverAddress string
+		if viper.GetBool("server.nebula.monitoring.prometheus.enable") {
+			var serverAddress string = "127.0.0.1"
+			var extendedMetrics = false
+			var port = "9190"
+
+			monitoring.AppVersion = Version
 			if viper.IsSet("server.nebula.monitoring.prometheus.server_address") {
 				serverAddress = viper.GetString("server.nebula.monitoring.prometheus.server_address")
-			} else {
-				serverAddress = "127.0.0.1"
 			}
-			port := viper.GetString("server.nebula.monitoring.prometheus.port")
-			monitoring.AppVersion = Version
-			go monitoring.StartPrometheus(serverAddress, port)
+
+			if viper.IsSet("server.nebula.monitoring.prometheus.port") {
+				port = viper.GetString("server.nebula.monitoring.prometheus.port")
+			}
+
+			if viper.IsSet("server.nebula.monitoring.prometheus.enable_extended_metrics") {
+				extendedMetrics = viper.GetBool("server.nebula.monitoring.prometheus.enable_extended_metrics")
+			}
+			go monitoring.StartPrometheus(serverAddress, port, extendedMetrics)
 		}
 		// Run Http server
 		mux := http.NewServeMux()

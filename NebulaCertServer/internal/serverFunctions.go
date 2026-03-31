@@ -275,6 +275,6 @@ func SocketListen(SocketPath string) {
 	}
 	defer l.Close()
 
-	log.Println("Serving on", socketPath)
+	log.Println("The Soket server is Serving at", socketPath)
 	rpcServer.Accept(l)
 }

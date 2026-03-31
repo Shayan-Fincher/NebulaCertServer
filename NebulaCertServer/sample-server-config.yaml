@@ -6,7 +6,7 @@ server:
       port: "8080"
       ip: "127.0.0.1"
     cert:
-      ip_range: "192.168.200.0/24"
+      ip_range: "10.128.0.0/16"
       ca:
         name: "nebula-CA-shayan"
         duration: "5M"
@@ -17,5 +17,7 @@ server:
       full_path: "/tmp/nebula.socket"
     monitoring:
       prometheus:
+        enable: true
         server_address: "127.0.0.1"
         port: "9190"
+        enable_extended_metrics: false

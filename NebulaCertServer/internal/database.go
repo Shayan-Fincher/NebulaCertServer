@@ -335,12 +335,6 @@ type DB_AdminToken struct {
 	IsAccepted bool
 }
 
-type Token interface {
-	CheckToken(Token string) (result bool, err error)
-	AddToken(Token_data *DB_AdminToken) (result bool, err error)
-	DeleteToken(Token string) (result bool, err error)
-}
-
 func CheckToken(Token string) (err error) {
 
 	ctx := context.Background()

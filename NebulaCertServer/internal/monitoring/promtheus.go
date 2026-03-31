@@ -1,3 +1,6 @@
+/*
+Copyright © 2026 Shayan Delavarkhan
+*/
 package monitoring
 
 import (
@@ -19,6 +22,7 @@ type metrics struct {
 	CACreated      *prometheus.GaugeVec
 	CAExpiry       *prometheus.GaugeVec
 	RemainingHosts *prometheus.GaugeVec
+	ExpiryHosts    *prometheus.GaugeVec //Extended metrics
 }
 
 var (
@@ -55,6 +59,13 @@ func newMetrics(reg prometheus.Registerer) *metrics {
 			},
 			[]string{"useable_hosts"},
 		),
+		ExpiryHosts: prometheus.NewGaugeVec(
+			prometheus.GaugeOpts{
+				Name: "Nebula_certserver_hosts_expiry_timestamp",
+				Help: "Hosts expiry timestamp (epoch)",
+			},
+			[]string{"hostname", "hash_id"},
+		),
 	}
 
 	reg.MustRegister(
@@ -62,13 +73,14 @@ func newMetrics(reg prometheus.Registerer) *metrics {
 		m.CACreated,
 		m.CAExpiry,
 		m.RemainingHosts,
+		m.ExpiryHosts,
 	)
 
 	return m
 }
 
 // Runs on every scrape
-func collectMetrics(m *metrics) {
+func collectMetrics(m *metrics, extendedMetrics bool) {
 	m.Version.WithLabelValues(AppVersion).Set(1)
 
 	if err := writeCACerts(m); err != nil {
@@ -78,14 +90,20 @@ func collectMetrics(m *metrics) {
 	if err := getRemainingHosts(m); err != nil {
 		log.Println("metrics collection error:", err)
 	}
+
+	if extendedMetrics {
+		if err := getHostsExpiry(m); err != nil {
+			log.Println("metrics collection error:", err)
+		}
+	}
 }
 
-func StartPrometheus(serverAddress, port string) {
+func StartPrometheus(serverAddress, port string, extendedMetrcis bool) {
 	reg := prometheus.NewRegistry()
 	m := newMetrics(reg)
 
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		collectMetrics(m)
+		collectMetrics(m, extendedMetrcis)
 		promhttp.HandlerFor(reg, promhttp.HandlerOpts{}).ServeHTTP(w, r)
 	})
 
@@ -94,7 +112,10 @@ func StartPrometheus(serverAddress, port string) {
 
 	addr := serverAddress + ":" + port
 
-	log.Println("Prometheus server enabled")
+	log.Println("Prometheus server is enabled")
+	if extendedMetrcis {
+		log.Println("Extended metrics are enabled")
+	}
 	log.Println("Listening on", addr)
 
 	if err := http.ListenAndServe(addr, mux); err != nil {
@@ -157,4 +178,24 @@ func getRemainingHosts(m *metrics) (err error) {
 	remainingHosts := int(UseableHosts) - len(list_hosts)
 	m.RemainingHosts.WithLabelValues(strconv.Itoa(int(UseableHosts))).Set(float64(remainingHosts))
 	return err
+}
+
+func getHostsExpiry(m *metrics) (err error) {
+	var certs []internal.DB_Hosts
+
+	result := internal.DBConnection.Find(&certs)
+	if result.Error != nil {
+		return result.Error
+	}
+
+	for _, cert := range certs {
+		expireAt, err := time.Parse(time.RFC1123, cert.ExpireDate)
+		if err != nil {
+			return err
+		}
+
+		m.ExpiryHosts.WithLabelValues(cert.Name, cert.IDHash).Set(float64(expireAt.Unix()))
+	}
+
+	return
 }
