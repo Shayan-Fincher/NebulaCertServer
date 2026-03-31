@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"log"
 
-	"github.com/Shayan-Fincher/NebulaCertServer/internal"
+	"github.com/Shayan-Delavarkhan/NebulaCertServer/internal"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 )
@@ -82,8 +82,6 @@ func init() {
 	rootCmd.AddCommand(clientCmd)
 	clientCmd.Flags().Bool("enroll", false, "To enroll to a mesh network")
 	clientCmd.Flags().Bool("renew", false, "To renew current certificate")
-	clientCmd.Flags().Bool("generate-client-config", false, "Create a sample client config in the current directory")
-
 	_ = viper.BindPFlag(
 		"client.enroll.serveraddr",
 		rootCmd.PersistentFlags().Lookup("client.enroll.serveraddr"),

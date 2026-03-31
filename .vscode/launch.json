@@ -11,7 +11,7 @@
             "request": "launch",
             "mode": "auto",
             "program": "${fileDirname}",
-            "args": ["server"]
+            "args": ["server", "--path", "/tmp", "--config", "./sample-server-config.yaml"]
         }
     ]
 }

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/Shayan-Fincher/NebulaCertServer/internal"
+	"github.com/Shayan-Delavarkhan/NebulaCertServer/internal"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 )

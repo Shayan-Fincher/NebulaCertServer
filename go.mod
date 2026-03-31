@@ -1,4 +1,4 @@
-module github.com/Shayan-Fincher/NebulaCertServer
+module github.com/Shayan-Delavarkhan/NebulaCertServer
 
 go 1.25.6
 
