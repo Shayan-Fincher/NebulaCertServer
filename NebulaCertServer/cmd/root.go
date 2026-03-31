@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/Shayan-Fincher/NebulaCertServer/internal/configgenerator"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 )
@@ -95,6 +96,29 @@ var rootCmd = &cobra.Command{
 including tasks such as loading certificates and keys, handling certificate signing requests, issuing and validating certificates, 
 and supporting the server’s core certificate management workflow.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
+		// Create a sample config in the current directory
+
+		ClientBoolConfig, err := cmd.Flags().GetBool("generate-client-config")
+		if err != nil {
+			return err
+		}
+		if ClientBoolConfig {
+			if err := configgenerator.ClientConfigGenerator(); err != nil {
+				return err
+			}
+			return nil
+		}
+
+		ServerBoolConfig, err := cmd.Flags().GetBool("generate-server-config")
+		if err != nil {
+			return err
+		}
+		if ServerBoolConfig {
+			if err := configgenerator.ServerConfigGenerator(); err != nil {
+				return err
+			}
+			return nil
+		}
 
 		version_isset, err := cmd.Flags().GetBool("version")
 		if err != nil {
@@ -123,5 +147,8 @@ func Execute() {
 func init() {
 	rootCmd.PersistentFlags().StringVar(&cfgFile, "config", "", "config file path")
 	rootCmd.Flags().Bool("version", false, "Show the app version")
+	rootCmd.Flags().Bool("generate-client-config", false, "Create a sample client config in the current directory")
+	rootCmd.Flags().Bool("generate-server-config", false, "Create a sample server config in the current directory")
+
 	_ = viper.BindPFlag("version", rootCmd.Flags().Lookup("version"))
 }

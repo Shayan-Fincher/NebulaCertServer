@@ -36,6 +36,7 @@ var clientCmd = &cobra.Command{
 		return nil
 	},
 	RunE: func(cmd *cobra.Command, args []string) error {
+
 		if cfg.Client.ServerAddr == "" {
 			return fmt.Errorf("missing required config key: client.enroll.serveraddr")
 		}
@@ -81,6 +82,8 @@ func init() {
 	rootCmd.AddCommand(clientCmd)
 	clientCmd.Flags().Bool("enroll", false, "To enroll to a mesh network")
 	clientCmd.Flags().Bool("renew", false, "To renew current certificate")
+	clientCmd.Flags().Bool("generate-client-config", false, "Create a sample client config in the current directory")
+
 	_ = viper.BindPFlag(
 		"client.enroll.serveraddr",
 		rootCmd.PersistentFlags().Lookup("client.enroll.serveraddr"),

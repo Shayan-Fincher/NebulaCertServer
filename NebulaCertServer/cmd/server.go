@@ -48,6 +48,8 @@ and sending the generated certificates or an error response back to the requeste
 		return nil
 	},
 	Run: func(cmd *cobra.Command, args []string) {
+		// Create a sample config in the current directory
+
 		// Create Database and a persistent connection
 
 		// Initialize database
