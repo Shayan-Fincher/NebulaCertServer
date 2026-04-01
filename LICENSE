@@ -1,0 +1,102 @@
+NebulaCertServer License  
+Version 1.0 — April 2026  
+
+Copyright (c) 2026 Shayan Delavarkhan  
+
+---
+
+## 1. Definitions
+
+"Software" refers to the NebulaCertServer project.  
+"You" refers to any individual or entity using the Software.  
+"Original Author" refers to Shayan Delavarkhan.  
+"Modified Version" means any derivative or altered version of the Software.  
+
+---
+
+## 2. Grant of Permission
+
+Permission is hereby granted, free of charge, to any person or organization to:
+
+- Use the Software for personal, internal, or commercial purposes  
+- Modify, merge, and distribute the Software  
+- Include the Software in proprietary systems  
+
+---
+
+## 3. Required Attribution (MANDATORY)
+
+You MUST:
+
+1. Retain the name of the Original Author:  
+   "Shayan Delavarkhan"
+
+2. Retain reference to the original project:  
+   "NebulaCertServer"
+
+3. Include a visible attribution in at least one of the following:  
+   - Source code  
+   - Documentation  
+   - About/help section (if applicable)
+
+Example attribution:
+This product includes software originally developed as NebulaCertServer by Shayan Delavarkhan.
+
+---
+
+## 4. Preservation of Notices
+
+You must:
+
+- Keep this license file intact in all copies or substantial portions of the Software  
+- Preserve all copyright, license, and attribution notices  
+- Clearly indicate any modifications made  
+
+---
+
+## 5. Modification Requirements
+
+If you modify the Software:
+
+- You must document significant changes  
+- You must not remove or alter original attribution  
+- You may add your own copyright notices in addition to, not instead of, the original  
+
+---
+
+## 6. No Misrepresentation
+
+You may NOT:
+
+- Claim the original Software as your own work  
+- Remove or obscure the original author’s credit  
+- Misrepresent the origin of the Software  
+
+---
+
+## 7. Distribution
+
+You may distribute:
+
+- Original or modified versions  
+- As part of commercial or proprietary products  
+
+Provided that all conditions in this license are met.  
+
+---
+
+## 8. Patent Grant
+
+The Original Author grants you a non-exclusive, worldwide, royalty-free license to use any patents embodied in the Software.  
+
+---
+
+## 9. Disclaimer of Warranty
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED.  
+
+---
+
+## 10. Limitation of Liability
+
+IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY ARISING FROM THE USE OF THE SOFTWARE.
