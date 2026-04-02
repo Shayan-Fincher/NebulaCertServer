@@ -1,4 +1,10 @@
-# NebulaCertServer
+<div align="center">
+<picture>
+  <img src="assets/NebulaCertServer-logo.png" alt="NebulaCertServer" width="500">
+</picture>
+</div>
+
+## NebulaCertServer
 
 NebulaCertServer is a lightweight certificate authority (CA) and management toolkit designed specifically for Nebula-based mesh VPN environments, enabling centralized issuance, signing, and revocation of node certificates. It streamlines certificate lifecycle management through automation features such as renewal, expiration handling, and rotation, improving security and reducing operational overhead.
 
