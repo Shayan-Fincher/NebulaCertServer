@@ -8,11 +8,11 @@ server:
     cert:
       ip_range: "10.128.0.0/16"
       ca:
-        name: "nebula-CA-shayan"
-        duration: "5M"
-        graceful_duration: "3M"
+        name: "nebula-CA"
+        duration: "2y"
+        graceful_duration: "3m"
       host:
-        duration: "1M"
+        duration: "24h"
     socket:
       full_path: "/tmp/nebula.socket"
     monitoring:
