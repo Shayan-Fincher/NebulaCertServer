@@ -49,7 +49,7 @@ jobs:
 
           GOOS=${{ matrix.goos }} GOARCH=${{ matrix.goarch }} \
           go build -ldflags="-trimpath -s -w -X main.version=$VERSION" \
-          -o build/$OUTPUT -v ./...
+          -o build/$OUTPUT -v .
 
       - name: Archive binaries
         run: |
