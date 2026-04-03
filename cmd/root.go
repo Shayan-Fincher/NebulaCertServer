@@ -127,7 +127,7 @@ and supporting the server’s core certificate management workflow.`,
 		if version_isset {
 			fmt.Println(
 				"Nebula Certificate Server:\n",
-				"V"+Version+"\n",
+				Version+"\n",
 				"Developed by Shayan Delavarkhan\n",
 				"https://github.com/Shayan-Fincher",
 			)
