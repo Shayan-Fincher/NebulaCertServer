@@ -2,7 +2,9 @@ name: Build Go Binaries
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "shayan/MoveProjectFolder" ]
+    tags:
+      - "v*"
 
 jobs:
   build:
@@ -37,15 +39,36 @@ jobs:
       - name: Build binary
         run: |
           mkdir -p build
-          OUTPUT_NAME="nebula-cert-server-${{ matrix.goos }}-${{ matrix.goarch }}${EXT}"
-          echo "Building $OUTPUT_NAME with version $VERSION"
+          NAME="nebula-cert-server-${{ matrix.goos }}-${{ matrix.goarch }}"
+          OUTPUT="$NAME${EXT}"
+
+          echo "Building $OUTPUT with version $VERSION"
 
           GOOS=${{ matrix.goos }} GOARCH=${{ matrix.goarch }} \
-          go build -ldflags="-X main.version=$VERSION" \
-          -o build/$OUTPUT_NAME ./cmd
+          go build -ldflags="-trimpath -s -w -X main.version=$VERSION" \
+          -o build/$OUTPUT ./cmd
+
+      - name: Archive binaries
+        run: |
+          cd build
+          for file in *; do
+            if [[ "$file" == *.exe ]]; then
+              zip "$file.zip" "$file"
+            else
+              tar -czf "$file.tar.gz" "$file"
+            fi
+          done
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: nebula-cert-server-${{ matrix.goos }}-${{ matrix.goarch }}
           path: build/*
+
+      - name: Upload Release Assets
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: build/*
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
