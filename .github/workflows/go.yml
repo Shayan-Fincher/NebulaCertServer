@@ -2,9 +2,9 @@ name: Build Go Binaries
 
 on:
   push:
-    branches: [ "shayan/MoveProjectFolder" ]
     tags:
       - "v*"
+  workflow_dispatch:
 
 permissions:
   contents: write
