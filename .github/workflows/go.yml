@@ -48,19 +48,8 @@ jobs:
           echo "Building $OUTPUT with version $VERSION"
 
           GOOS=${{ matrix.goos }} GOARCH=${{ matrix.goarch }} \
-          go build -trimpath -ldflags="-s -w -X main.version=$VERSION" \
+          go build -trimpath -ldflags="-s -w -X github.com/Shayan-Fincher/NebulaCertServer/internal/cmd.Version=$VERSION" \
           -o build/$OUTPUT -v .
-
-      - name: Archive binaries
-        run: |
-          cd build
-          for file in *; do
-            if [[ "$file" == *.exe ]]; then
-              zip "$file.zip" "$file"
-            else
-              tar -czf "$file.tar.gz" "$file"
-            fi
-          done
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
