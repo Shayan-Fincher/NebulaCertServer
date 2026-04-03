@@ -48,7 +48,7 @@ jobs:
           echo "Building $OUTPUT with version $VERSION"
 
           GOOS=${{ matrix.goos }} GOARCH=${{ matrix.goarch }} \
-          go build -ldflags="-trimpath -s -w -X main.version=$VERSION" \
+          go build -trimpath -ldflags="-s -w -X main.version=$VERSION" \
           -o build/$OUTPUT -v .
 
       - name: Archive binaries
