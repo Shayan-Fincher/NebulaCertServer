@@ -10,7 +10,7 @@ func ServerConfigGenerator() (err error) {
 	ServerConfig.SetDefault("server.nebula.database.full_path", "/tmp/nebula.db")
 	ServerConfig.SetDefault("server.nebula.listen.ip", "127.0.0.1")
 	ServerConfig.SetDefault("server.nebula.listen.port", "8080")
-	ServerConfig.SetDefault("server.nebula.cert.ip_range", "10.128.0.0/16")
+	ServerConfig.SetDefault("server.nebula.cert.ip_range", "192.168.100.0/24")
 	ServerConfig.SetDefault("server.nebula.cert.ca.name", "nebula-CA")
 	ServerConfig.SetDefault("server.nebula.cert.ca.duration", "2y")
 	ServerConfig.SetDefault("server.nebula.cert.ca.graceful_duration", "3m")
