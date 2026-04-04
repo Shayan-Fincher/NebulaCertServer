@@ -116,6 +116,29 @@ Commands and examples:
 
 The `manage` command relies on the socket at the path set by `server.nebula.socket.full_path`.
 
+## Docker
+
+NebulaCertServer can also be built and run as a container image.
+
+### Run Container
+
+```bash
+docker run --rm \
+  -v $(pwd)/server_config.yaml:/app/server_config.yaml \
+  -p 8080:8080 \
+  nebula-cert-server:latest server --config /app/server_config.yaml
+```
+
+| OS      | Architecture | Container tag                    |
+| ------- | ------------ | -------------------------------------- |
+| linux   | amd64        | `VERSION-linux-amd64`       |
+| linux   | arm64        | `VERSION-linux-arm64`       |
+| darwin  | amd64        | `VERSION-darwin-amd64`      |
+| darwin  | arm64        | `VERSION-darwin-arm64`      |
+| windows | amd64        | `VERSION-windows-amd64` |
+| windows | arm64        | `VERSION-windows-arm64` |
+
+
 ## Monitoring
 
 If enabled in config, the Prometheus metrics server is started at the configured address and port and exposes `/metrics`.
