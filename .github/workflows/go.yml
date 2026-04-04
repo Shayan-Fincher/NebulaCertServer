@@ -80,8 +80,8 @@ jobs:
         run: |
           docker build \
             --build-arg VERSION=${VERSION} \
-            -t $IMAGE_NAME:$IMAGE_TAG .
+            -t $IMAGE_NAME:$IMAGE_TAG-${{ matrix.goos }}-${{ matrix.goarch }} .
 
       - name: Push Docker image
         run: |
-          docker push $IMAGE_NAME:$IMAGE_TAG
+          docker push $IMAGE_NAME:$IMAGE_TAG-${{ matrix.goos }}-${{ matrix.goarch }}
