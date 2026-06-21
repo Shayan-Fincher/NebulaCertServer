@@ -8,20 +8,22 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
+var defaultHTTPClient = &http.Client{Timeout: 30 * time.Second}
+
 type Client_info_req struct {
-	Host_name  string   `json:"host_name"`
-	IDHash     string   `json:"idhash"`
-	Groups     []string `json:"groups"`
-	APIKey     string   `json:"api_key"`
-	Hostcert   []byte   `json:"hostcert"`
-	PreferedIP *string  `json:"prefered_ip"`
+	Host_name   string   `json:"host_name"`
+	IDHash      string   `json:"idhash"`
+	Groups      []string `json:"groups"`
+	APIKey      string   `json:"api_key"`
+	Hostcert    []byte   `json:"hostcert"`
+	PreferredIP *string  `json:"preferred_ip"`
 }
 
 type CmdClientinput struct {
@@ -47,7 +49,7 @@ func (c CmdClientinput) WriteCertFiles(response *http.Response) (err error) {
 
 	//Handle the response
 	if response.StatusCode != http.StatusCreated { // http.StatusCreated is 201
-		log.Fatalf("unexpected status code: %d\nMessage: %v", response.StatusCode, string(body))
+		return fmt.Errorf("unexpected status code: %d; message: %s", response.StatusCode, string(body))
 	}
 
 	type CertBundle struct {
@@ -84,7 +86,7 @@ func (c CmdClientinput) WriteCertFiles(response *http.Response) (err error) {
 	}
 	if len(certData.Hostkey) > 0 {
 		path := filepath.Join(c.CertLocation, "host.key")
-		err = os.WriteFile(path, []byte(certData.Hostkey), 0640)
+		err = os.WriteFile(path, []byte(certData.Hostkey), 0600)
 		if err != nil {
 			return err
 		}
@@ -112,7 +114,7 @@ func ClientEnroll(clientInfo Client_info_req, commandline CmdClientinput) (err e
 		return err
 	}
 
-	resp, err := http.Post(commandline.CAServerAddress+"/enroll", "application/json", bytes.NewBuffer(postData))
+	resp, err := defaultHTTPClient.Post(commandline.CAServerAddress+"/enroll", "application/json", bytes.NewBuffer(postData))
 	if err != nil {
 		return err
 	}
@@ -142,7 +144,7 @@ func ClientRenew(clientInfo Client_info_req, commandline CmdClientinput) (err er
 		return err
 	}
 
-	resp, err := http.Post(commandline.CAServerAddress+"/renew", "application/json", bytes.NewBuffer(cert))
+	resp, err := defaultHTTPClient.Post(commandline.CAServerAddress+"/renew", "application/json", bytes.NewBuffer(cert))
 	if err != nil {
 		return err
 	}

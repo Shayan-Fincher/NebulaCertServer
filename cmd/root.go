@@ -35,7 +35,8 @@ type NebulaConfig struct {
 	Database   DatabaseConfig `mapstructure:"database"`
 	Listen     ListenOptions  `mapstructure:"listen"`
 	Cert       CertOptions    `mapstructure:"cert"`
-	Monitoring CertOptions    `mapstructure:"monitoring"`
+	Socket     SocketOptions  `mapstructure:"socket"`
+	Monitoring MonOptions     `mapstructure:"monitoring"`
 }
 
 type MonOptions struct {
@@ -43,8 +44,10 @@ type MonOptions struct {
 }
 
 type PromOptions struct {
+	Enable         bool   `mapstructure:"enable"`
 	Server_address string `mapstructure:"server_address"`
 	Port           string `mapstructure:"port"`
+	Extended       bool   `mapstructure:"enable_extended_metrics"`
 }
 type CertOptions struct {
 	IPRange   string      `mapstructure:"ip_range"`
@@ -57,8 +60,9 @@ type HostOptions struct {
 }
 
 type CAOptions struct {
-	Name     string `mapstructure:"name"`
-	Duration string `mapstructure:"duration"`
+	Name             string `mapstructure:"name"`
+	Duration         string `mapstructure:"duration"`
+	GracefulDuration string `mapstructure:"graceful_duration"`
 }
 
 type ListenOptions struct {
@@ -78,8 +82,8 @@ type ClientConfig struct {
 }
 
 type EnrollConfig struct {
-	Groups     []string `mapstructure:"groups"`
-	PreferedIP string   `mapstructure:"prefered_ip"`
+	Groups      []string `mapstructure:"groups"`
+	PreferredIP string   `mapstructure:"preferred_ip"`
 }
 
 var (

@@ -26,7 +26,7 @@ type Cert_parameters struct {
 	Host_name          string
 	Groups             []string
 	Network            []netip.Prefix
-	PreferedIP         netip.Addr
+	PreferredIP        netip.Addr
 	CA_Bundle          []string
 	CAname             string
 }
