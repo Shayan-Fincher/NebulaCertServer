@@ -13,9 +13,10 @@ import (
 
 // clientCmd represents the client command
 var clientCmd = &cobra.Command{
-	Use:   "client",
-	Short: "Interaction with nebula server",
-	Long:  `This command can send request to a nebula CA server and manage the client's nebula certificate`,
+	Use:          "client",
+	Short:        "Interaction with nebula server",
+	Long:         `This command can send request to a nebula CA server and manage the client's nebula certificate`,
+	SilenceUsage: true,
 	PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 		if cfgFile != "" {
 			viper.SetConfigFile(cfgFile)
