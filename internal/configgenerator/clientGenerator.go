@@ -10,7 +10,7 @@ func ClientConfigGenerator() (err error) {
 	ClientConfig.SetDefault("client.token", "btwtuAKF2d6dni776Nl7DUBCFQCdTO6UB")
 	ClientConfig.SetDefault("client.cert_location", "/tmp/client_nebula_cert")
 	ClientConfig.SetDefault("client.serveraddr", "http://127.0.0.1:8080")
-	ClientConfig.SetDefault("client.enroll.prefered_ip", "192.168.200.50")
+	ClientConfig.SetDefault("client.enroll.preferred_ip", "192.168.200.50")
 	ClientConfig.SetDefault("client.enroll.groups", []string{"group1", "group2"})
 
 	ClientConfig.SetConfigType("yaml")

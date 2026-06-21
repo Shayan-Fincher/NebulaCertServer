@@ -54,14 +54,14 @@ func newMetrics(reg prometheus.Registerer) *metrics {
 		),
 		RemainingHosts: prometheus.NewGaugeVec(
 			prometheus.GaugeOpts{
-				Name: "Nebula_certserver_remaining_hosts",
+				Name: "nebula_certserver_remaining_hosts",
 				Help: "Shows the number of free slots in the configured subnet",
 			},
 			[]string{"useable_hosts"},
 		),
 		ExpiryHosts: prometheus.NewGaugeVec(
 			prometheus.GaugeOpts{
-				Name: "Nebula_certserver_hosts_expiry_timestamp",
+				Name: "nebula_certserver_hosts_expiry_timestamp",
 				Help: "Hosts expiry timestamp (epoch)",
 			},
 			[]string{"hostname", "hash_id"},
@@ -98,7 +98,7 @@ func collectMetrics(m *metrics, extendedMetrics bool) {
 	}
 }
 
-func StartPrometheus(serverAddress, port string, extendedMetrcis bool) {
+func StartPrometheus(serverAddress, port string, extendedMetrcis bool) error {
 	reg := prometheus.NewRegistry()
 	m := newMetrics(reg)
 
@@ -119,8 +119,9 @@ func StartPrometheus(serverAddress, port string, extendedMetrcis bool) {
 	log.Println("Listening on", addr)
 
 	if err := http.ListenAndServe(addr, mux); err != nil {
-		log.Fatal(err)
+		return err
 	}
+	return nil
 }
 
 // Collect CA cert metrics
@@ -173,6 +174,9 @@ func getRemainingHosts(m *metrics) (err error) {
 	IPrange := nebula_IP.IP_Range
 
 	ipRange, err := netip.ParsePrefix(IPrange)
+	if err != nil {
+		return err
+	}
 	UseableHosts := internal.UsableHostsIPv4(ipRange)
 
 	remainingHosts := int(UseableHosts) - len(list_hosts)
@@ -188,6 +192,7 @@ func getHostsExpiry(m *metrics) (err error) {
 		return result.Error
 	}
 
+	m.ExpiryHosts.Reset()
 	for _, cert := range certs {
 		expireAt, err := time.Parse(time.RFC1123, cert.ExpireDate)
 		if err != nil {

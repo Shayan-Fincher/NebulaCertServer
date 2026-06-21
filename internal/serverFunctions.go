@@ -6,6 +6,7 @@ package internal
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"net"
@@ -41,6 +42,9 @@ type successfull_response struct {
 
 // Convert Host and CA duration from string to Time struct. Can be d => day, m => month, y => year, h => hour, M => minutes
 func TimeConvert(s string) (time.Duration, error) {
+	if len(s) < 2 {
+		return 0, fmt.Errorf("duration must include a number and one of d,m,y,h,M")
+	}
 	number, err := strconv.Atoi(s[:len(s)-1])
 	if err != nil {
 		return 0, err
@@ -58,24 +62,35 @@ func TimeConvert(s string) (time.Duration, error) {
 	case "M":
 		return time.Until(time.Now().Add(time.Duration(number) * time.Minute)), nil
 	default:
-		log.Panicf("Duration identifier is incorrect. Should be one of d,m,y,h,M. %v", err)
+		return 0, fmt.Errorf("duration identifier is incorrect; should be one of d,m,y,h,M")
 	}
-	return 0, errors.New("Cannot calculate duration.")
 }
 
 func HTTPServerFunction(server_functions *Server_functions, nebula_info *DB_Nebula_info) (CABundle, HostCert, Hostkey []byte, err error) {
 
-	to_duration := func(s string) time.Duration {
+	to_duration := func(s string) (time.Duration, error) {
 		duration, err := time.ParseDuration(s)
 		if err != nil {
-			return 0
+			return 0, err
 		}
-		return duration
+		return duration, nil
 	}
 
-	Certs, err := CheckCA(to_duration(nebula_info.CADuration), to_duration(nebula_info.CA_GracefulDuration), nebula_info.CAname)
+	caDuration, err := to_duration(nebula_info.CADuration)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("parse CA duration: %w", err)
+	}
+	caGracefulDuration, err := to_duration(nebula_info.CA_GracefulDuration)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("parse CA graceful duration: %w", err)
+	}
+
+	Certs, err := CheckCA(caDuration, caGracefulDuration, nebula_info.CAname)
 	if err != nil {
 		return nil, nil, nil, err
+	}
+	if len(Certs) == 0 {
+		return nil, nil, nil, errors.New("no CA certificates available")
 	}
 
 	//CA bundle
@@ -95,7 +110,7 @@ func HTTPServerFunction(server_functions *Server_functions, nebula_info *DB_Nebu
 		Host_name:          server_functions.Host_name,
 		Groups:             server_functions.Groups,
 		HostCert:           server_functions.HostCert,
-		PreferedIP:         server_functions.Requested_IP,
+		PreferredIP:        server_functions.Requested_IP,
 		CA_Bundle:          bundle,
 	}
 	db_hosts := &DB_Hosts{
@@ -121,6 +136,7 @@ func HTTPServerFunction(server_functions *Server_functions, nebula_info *DB_Nebu
 
 func HTTPenrollFunc(nebula_info *DB_Nebula_info) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 		if r.Body == nil {
 			http.Error(w, "Please send a request body", http.StatusBadRequest)
 			return
@@ -128,11 +144,11 @@ func HTTPenrollFunc(nebula_info *DB_Nebula_info) http.HandlerFunc {
 		defer r.Body.Close()
 
 		var req struct {
-			Host_name  string     `json:"host_name"`
-			Groups     []string   `json:"groups"`
-			APIkey     string     `json:"api_key"`
-			IDHash     string     `json:"idhash"`
-			PreferedIP netip.Addr `json:"prefered_ip"`
+			Host_name   string     `json:"host_name"`
+			Groups      []string   `json:"groups"`
+			APIkey      string     `json:"api_key"`
+			IDHash      string     `json:"idhash"`
+			PreferredIP netip.Addr `json:"preferred_ip"`
 		}
 
 		err := json.NewDecoder(r.Body).Decode(&req)
@@ -157,7 +173,7 @@ func HTTPenrollFunc(nebula_info *DB_Nebula_info) http.HandlerFunc {
 			ID_Hash:         req.IDHash,
 			PublicIP:        r.RemoteAddr,
 			Nebula_ip_range: nebula_info.IP_Range,
-			Requested_IP:    req.PreferedIP,
+			Requested_IP:    req.PreferredIP,
 		}
 
 		CAcert, Hostcert, Hostkey, err := HTTPServerFunction(server_func, nebula_info)
@@ -180,6 +196,7 @@ func HTTPenrollFunc(nebula_info *DB_Nebula_info) http.HandlerFunc {
 
 func HTTPrenewFunc(nebula_info *DB_Nebula_info) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 		if r.Body == nil {
 			http.Error(w, "Please send a request body", http.StatusBadRequest)
 			return
@@ -187,9 +204,9 @@ func HTTPrenewFunc(nebula_info *DB_Nebula_info) http.HandlerFunc {
 		defer r.Body.Close()
 
 		var req struct {
-			API_key  string
-			Hostcert []byte
-			IDHash   string
+			APIKey   string `json:"api_key"`
+			Hostcert []byte `json:"hostcert"`
+			IDHash   string `json:"idhash"`
 		}
 
 		response, err := io.ReadAll(r.Body)
@@ -199,6 +216,10 @@ func HTTPrenewFunc(nebula_info *DB_Nebula_info) http.HandlerFunc {
 		}
 		err = json.Unmarshal(response, &req)
 		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		if err = CheckToken(req.APIKey); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
@@ -262,19 +283,24 @@ func UsableHostsIPv4(pfx netip.Prefix) int64 {
 	return (1 << hostBits) - 2
 }
 
-func SocketListen(SocketPath string) {
+func SocketListen(SocketPath string) error {
 	socketPath := SocketPath
-	os.Remove(socketPath)
+	if err := os.Remove(socketPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
 
 	rpcServer := rpc.NewServer()
-	rpcServer.Register(new(FuncInput))
+	if err := rpcServer.Register(new(FuncInput)); err != nil {
+		return err
+	}
 
 	l, err := net.Listen("unix", socketPath)
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
 	defer l.Close()
 
 	log.Println("The Soket server is Serving at", socketPath)
 	rpcServer.Accept(l)
+	return nil
 }

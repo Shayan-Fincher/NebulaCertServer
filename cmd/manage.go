@@ -49,43 +49,42 @@ var manageCmd = &cobra.Command{
 
 		switch {
 		case listTokens:
-			internal.ListTokenClient()
-			return nil
+			return internal.ListTokenClient()
 
 		case genToken:
-			internal.AddTokenClient(randASCII32(), false, acceptToken)
-			return nil
+			token := randASCII32()
+			if token == "" {
+				return fmt.Errorf("cannot generate token")
+			}
+			return internal.AddTokenClient(token, false, acceptToken)
 
 		case addToken != "":
 			tokenLength := utf8.RuneCountInString(addToken)
 			if tokenLength <= 32 || tokenLength >= 42 {
 				return fmt.Errorf("error: --add-token must be between 32 and 42 characters")
 			}
-			internal.AddTokenClient(addToken, false, true)
-			return nil
+			return internal.AddTokenClient(addToken, false, true)
 
 		case delToken != "":
-			internal.DeleteTokenClient(delToken)
-			return nil
+			return internal.DeleteTokenClient(delToken)
 
 		case setTokenStatus != "":
-			output := strings.Split(setTokenStatus, ":")
+			output := strings.SplitN(setTokenStatus, ":", 2)
+			if len(output) != 2 || output[0] == "" || output[1] == "" {
+				return fmt.Errorf("the status scheme should be idNumber:true or idNumber:false")
+			}
 			id := output[0]
 			status, err := strconv.ParseBool(output[1])
 			if err != nil {
-				println("The status should be 'true' or 'false'. Please provide the correct scheme. ex. idNumber:true")
-				return nil
+				return fmt.Errorf("the status should be true or false")
 			}
-			internal.SetTokenClient(id, status)
-			return nil
+			return internal.SetTokenClient(id, status)
 
 		case listHosts:
-			internal.ListHostsClient()
-			return nil
+			return internal.ListHostsClient()
 
 		case delHost != "":
-			internal.DeleteHostClient(delHost)
-			return nil
+			return internal.DeleteHostClient(delHost)
 		}
 
 		return nil

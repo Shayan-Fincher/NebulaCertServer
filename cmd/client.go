@@ -5,7 +5,6 @@ package cmd
 
 import (
 	"fmt"
-	"log"
 
 	"github.com/Shayan-Fincher/NebulaCertServer/internal"
 	"github.com/spf13/cobra"
@@ -38,7 +37,7 @@ var clientCmd = &cobra.Command{
 	RunE: func(cmd *cobra.Command, args []string) error {
 
 		if cfg.Client.ServerAddr == "" {
-			return fmt.Errorf("missing required config key: client.enroll.serveraddr")
+			return fmt.Errorf("missing required config key: client.serveraddr")
 		}
 
 		if len(cfg.Client.Enroll.Groups) == 0 {
@@ -54,24 +53,25 @@ var clientCmd = &cobra.Command{
 			Groups: viper.GetStringSlice("client.enroll.groups"),
 		}
 
-		if viper.IsSet("client.enroll.prefered_ip") {
-			ip := viper.GetString("client.enroll.prefered_ip")
-			clientInfo.PreferedIP = &ip
+		if viper.IsSet("client.enroll.preferred_ip") {
+			ip := viper.GetString("client.enroll.preferred_ip")
+			clientInfo.PreferredIP = &ip
 		}
 		cmdOptions := internal.CmdClientinput{
 			CAServerAddress: viper.GetString("client.serveraddr"),
 			CertLocation:    viper.GetString("client.cert_location"),
 		}
+		if !cmd.Flags().Changed("enroll") && !cmd.Flags().Changed("renew") {
+			return fmt.Errorf("select one of --enroll or --renew")
+		}
 		if cmd.Flags().Changed("enroll") {
-			err := internal.ClientEnroll(clientInfo, cmdOptions)
-			if err != nil {
-				log.Fatalf("Cannot send the request: %v", err)
+			if err := internal.ClientEnroll(clientInfo, cmdOptions); err != nil {
+				return fmt.Errorf("cannot send enroll request: %w", err)
 			}
 		}
 		if cmd.Flags().Changed("renew") {
-			err := internal.ClientRenew(clientInfo, cmdOptions)
-			if err != nil {
-				log.Fatalf("Cannot send the request: %v", err)
+			if err := internal.ClientRenew(clientInfo, cmdOptions); err != nil {
+				return fmt.Errorf("cannot send renew request: %w", err)
 			}
 		}
 		return nil
@@ -82,17 +82,5 @@ func init() {
 	rootCmd.AddCommand(clientCmd)
 	clientCmd.Flags().Bool("enroll", false, "To enroll to a mesh network")
 	clientCmd.Flags().Bool("renew", false, "To renew current certificate")
-	_ = viper.BindPFlag(
-		"client.enroll.serveraddr",
-		rootCmd.PersistentFlags().Lookup("client.enroll.serveraddr"),
-	)
-	_ = viper.BindPFlag(
-		"client.enroll.group",
-		rootCmd.PersistentFlags().Lookup("client.enroll.group"),
-	)
-	_ = viper.BindPFlag(
-		"client.enroll.prefered_ip",
-		rootCmd.PersistentFlags().Lookup("client.enroll.prefered_ip"),
-	)
 
 }

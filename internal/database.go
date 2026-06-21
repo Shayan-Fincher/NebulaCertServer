@@ -25,6 +25,9 @@ type DB_info struct {
 	DB_Connection *gorm.DB
 }
 
+// CA private keys are stored in this database. Keep the database file readable
+// only by trusted operators, or configure encrypted storage around it.
+
 // INIT DB Tables
 
 type DB_RelayInfo struct {
@@ -66,7 +69,7 @@ type DB_Hosts struct {
 
 var DBConnection *gorm.DB
 
-func Init_database(DB_path string) {
+func Init_database(DB_path string) error {
 	Logger_disable_notfound := logger.New(
 		log.New(os.Stdout, "\r\n", log.LstdFlags), // io writer
 		logger.Config{
@@ -79,7 +82,7 @@ func Init_database(DB_path string) {
 		Logger: Logger_disable_notfound,
 	})
 	if err != nil {
-		panic("failed to connect database")
+		return fmt.Errorf("connect database: %w", err)
 	}
 	tables := []any{
 		DB_Hosts{},
@@ -95,17 +98,18 @@ func Init_database(DB_path string) {
 			log.Printf("Table %v already exists...", t_type.Name())
 		} else {
 			if err := DBConnection.AutoMigrate(table); err != nil {
-				log.Fatalf("Error.. Cannot create table %v.\n %v", t_type.Name(), err)
+				return fmt.Errorf("create table %v: %w", t_type.Name(), err)
 			}
 			log.Printf("Create %v table successfully", t_type.Name())
 		}
 	}
+	return nil
 
 }
 
 func DB_NebulaInfo(nebula_info DB_Nebula_info) (err error) {
 	ctx := context.Background()
-	err = gorm.G[DB_Nebula_info](DBConnection).Create(ctx, &nebula_info)
+	err = DBConnection.WithContext(ctx).Save(&nebula_info).Error
 	return
 }
 
@@ -136,7 +140,9 @@ func AddCA(CADuration time.Time, CAname string) (err error) {
 		Fingerprint: fingerprint,
 		Revoken:     false,
 	}
-	gorm.G[*DB_CACert](DBConnection).Create(ctx, &db_ca_info)
+	if err := gorm.G[*DB_CACert](DBConnection).Create(ctx, &db_ca_info); err != nil {
+		return err
+	}
 
 	return
 }
@@ -171,7 +177,7 @@ func CheckCA(CADuration time.Duration, CA_GracefulDuration time.Duration, CAname
 
 	Final_certs := DBConnection.Find(&Certs)
 	if Final_certs.Error != nil {
-		return nil, err
+		return nil, Final_certs.Error
 	}
 	slices.SortFunc(Certs, func(a, b DB_CACert) int {
 		cert_1, _ := time.Parse(time.RFC1123, a.ExpireAt)
@@ -210,7 +216,7 @@ func CheckAndAddHost(CertParameter *Cert_parameters, host_info *DB_Hosts, nebula
 
 			free_ip, err := CheckAndAddIP(nebula_config, CertParameter)
 			if err != nil {
-				panic(err)
+				return nil, nil, err
 			}
 			CertParameter.Network = []netip.Prefix{
 				free_ip,
@@ -229,7 +235,9 @@ func CheckAndAddHost(CertParameter *Cert_parameters, host_info *DB_Hosts, nebula
 			host_info.JoinDate = time.Now().Format(time.RFC1123)
 			host_info.NebulaIP = free_ip.Addr().String()
 
-			gorm.G[*DB_Hosts](DBConnection).Create(ctx, &host_info)
+			if err := gorm.G[*DB_Hosts](DBConnection).Create(ctx, &host_info); err != nil {
+				return nil, nil, err
+			}
 			return Hostcert, Hostkey, nil
 		} else {
 
@@ -266,23 +274,28 @@ func CheckAndAddHost(CertParameter *Cert_parameters, host_info *DB_Hosts, nebula
 
 func CheckAndAddIP(nebula_config *DB_Nebula_info, Cert_parameters *Cert_parameters) (netip.Prefix, error) {
 
-	var host_info *[]DB_Hosts
+	var host_info []DB_Hosts
 	nebula_ip_range, err := netip.ParsePrefix(nebula_config.IP_Range)
 	if err != nil {
 		return netip.Prefix{}, err
 	}
 
-	DBConnection.Select("nebula_ip").Find(&host_info)
-	if Cert_parameters.PreferedIP.IsValid() {
+	if err := DBConnection.Select("nebula_ip").Find(&host_info).Error; err != nil {
+		return netip.Prefix{}, err
+	}
+	if Cert_parameters.PreferredIP.IsValid() {
+		if !nebula_ip_range.Contains(Cert_parameters.PreferredIP) {
+			return netip.Prefix{}, errors.New("the requested IP is outside the configured IP range")
+		}
 		// Check if we already have the requested IP in the database.
-		ip := Cert_parameters.PreferedIP.String()
-		if slices.ContainsFunc(*host_info, func(h DB_Hosts) bool {
+		ip := Cert_parameters.PreferredIP.String()
+		if slices.ContainsFunc(host_info, func(h DB_Hosts) bool {
 			return h.NebulaIP == ip
 
 		}) {
 			return netip.Prefix{}, errors.New("The Requested IP is exists in the database.")
 		} else {
-			return netip.PrefixFrom(Cert_parameters.PreferedIP, nebula_ip_range.Bits()), nil
+			return netip.PrefixFrom(Cert_parameters.PreferredIP, nebula_ip_range.Bits()), nil
 		}
 	}
 
@@ -290,12 +303,12 @@ func CheckAndAddIP(nebula_config *DB_Nebula_info, Cert_parameters *Cert_paramete
 
 	current_ip := nebula_ip_range.Masked().Addr().Next()
 
-	if len(*host_info) != 0 {
+	if len(host_info) != 0 {
 		var parsed_ips []netip.Addr
-		for _, hosts_record := range *host_info {
+		for _, hosts_record := range host_info {
 			ip, err := netip.ParseAddr(hosts_record.NebulaIP)
 			if err != nil {
-				panic(err)
+				return netip.Prefix{}, err
 			}
 			parsed_ips = append(parsed_ips, ip)
 		}
@@ -378,11 +391,11 @@ func DeleteToken(Token string) (result bool, err error) {
 	ctx := context.Background()
 
 	rows, err := gorm.G[DB_AdminToken](DBConnection).Where("token = ?", Token).Delete(ctx)
+	if err != nil {
+		return false, fmt.Errorf("Cannot delete token: %w", err)
+	}
 	if rows == 0 {
 		return false, fmt.Errorf("Cannot delete token. Token is not available")
-	}
-	if err != nil {
-		return false, fmt.Errorf("Cannot delete token. Unexpected error.")
 	}
 	return true, nil
 }
@@ -401,7 +414,7 @@ func ListHosts() (all_hosts []DB_Hosts, err error) {
 	var qResult []DB_Hosts
 	result := DBConnection.Find(&qResult)
 	if result.Error != nil {
-		return nil, err
+		return nil, result.Error
 	}
 	return qResult, nil
 }
